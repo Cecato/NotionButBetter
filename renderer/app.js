@@ -115,11 +115,13 @@ async function main () {
 }
 
 // ---------- HOME ----------
+const TEMPLATES = [['default', '📚 Padrão'], ['gamedev', '🎮 Game dev'], ['blank', '📄 Em branco']]
 function renderHome () {
   const app = $('#app'); app.innerHTML = ''
   const name = el('input', { class: 'field', placeholder: 'Seu nome (aparece para os amigos)', value: settings.profile.name, style: 'max-width:320px' })
   name.addEventListener('input', () => { settings.profile.name = name.value; saveSettings() })
-  const pname = el('input', { class: 'field', placeholder: 'Nome do projeto (ex: Meu Jogo)' })
+  const pname = el('input', { class: 'field', placeholder: 'Nome do projeto' })
+  const tpl = el('select', { style: 'min-width:170px' }, TEMPLATES.map(t => el('option', { value: t[0], text: t[1] })))
   const code = el('input', { class: 'field', placeholder: 'Cole o código de convite (nbb-…)' })
   const needName = () => { if (!settings.profile.name.trim()) { toast('Digite seu nome primeiro'); name.focus(); return true } }
 
@@ -127,7 +129,7 @@ function renderHome () {
     if (needName()) return
     const n = pname.value.trim(); if (!n) { toast('Dê um nome ao projeto'); pname.focus(); return }
     const p = { id: uid(), key: crypto.randomBytes(32).toString('hex'), name: n }
-    ensureFile(p); settings.projects.push(p); saveSettings(); openProject(p, true)
+    ensureFile(p); settings.projects.push(p); saveSettings(); openProject(p, true, tpl.value)
   }
   const join = () => {
     if (needName()) return
@@ -155,7 +157,7 @@ function renderHome () {
   if (!settings.projects.length) list.append(el('div', { class: 'dim', text: 'Nenhum projeto ainda.' }))
   for (const p of settings.projects) {
     list.append(el('div', { class: 'proj', onclick: () => { if (!needName()) openProject(p, false) } }, [
-      el('span', { class: 'ic', text: '🎮' }),
+      el('span', { class: 'ic', text: '📁' }),
       el('span', { class: 'nm' }, [el('div', { text: p.name }), el('div', { class: 'dim small', style: 'font-weight:400', text: p.file })]),
       el('button', { class: 'btn small', text: '📂', title: 'Mostrar arquivo na pasta', onclick: e => { e.stopPropagation(); ipcRenderer.invoke('reveal', p.file) } }),
       el('button', { class: 'btn danger small', text: 'Remover', onclick: e => {
@@ -167,10 +169,10 @@ function renderHome () {
     ]))
   }
   app.append(el('div', { class: 'home' }, [
-    el('h1', { text: '🎮 NotionButBetter' }),
-    el('div', { class: 'sub', text: 'Workspace colaborativo para gamedev. Sem servidor: os computadores se conectam direto (P2P).' }),
+    el('h1', { text: '📝 NotionButBetter' }),
+    el('div', { class: 'sub', text: 'Workspace colaborativo para o seu time. Sem servidor: os computadores se conectam direto (P2P).' }),
     el('div', { class: 'card' }, [el('h3', { text: 'Seu perfil' }), name]),
-    el('div', { class: 'card' }, [el('h3', { text: 'Criar novo projeto' }), el('div', { class: 'row' }, [pname, el('button', { class: 'btn primary', text: 'Criar', onclick: create })])]),
+    el('div', { class: 'card' }, [el('h3', { text: 'Criar novo projeto' }), el('div', { class: 'row' }, [pname, tpl, el('button', { class: 'btn primary', text: 'Criar', onclick: create })]), el('div', { class: 'dim small', style: 'margin-top:8px', text: 'Modelo: define as pastas e páginas iniciais do projeto.' })]),
     el('div', { class: 'card' }, [el('h3', { text: 'Entrar no projeto de um amigo' }), el('div', { class: 'row' }, [code, el('button', { class: 'btn primary', text: 'Entrar', onclick: join })])]),
     el('div', { class: 'card' }, [el('h3', { text: 'Abrir arquivo de projeto (.nbb)' }), el('div', { class: 'dim small', style: 'margin-bottom:10px', text: 'Abre um backup ou um arquivo que um amigo mandou (ou que está numa pasta sincronizada: Dropbox, Drive, Syncthing…).' }), el('button', { class: 'btn', text: '📥 Escolher arquivo…', onclick: openFile })]),
     el('div', { class: 'card' }, [el('h3', { text: 'Seus projetos' }), list])
@@ -180,14 +182,14 @@ function renderHome () {
 }
 
 // ---------- WORKSPACE ----------
-async function openProject (p, isCreator) {
+async function openProject (p, isCreator, template) {
   settings.profile.name = settings.profile.name.trim()
   saveSettings()
   ws = new Workspace(p, settings.profile)
   if (ws.loadError) { const w = ws; ws = null; alert('Não consegui ler o arquivo do projeto:\n' + p.file + '\n\n' + w.loadError + '\n\nO arquivo NÃO foi alterado.'); return }
   try { expanded = new Set(JSON.parse(localStorage.getItem('exp:' + p.id) || '[]')) } catch { expanded = new Set() }
   current = localStorage.getItem('cur:' + p.id) || null
-  ws.init(isCreator)
+  ws.init(isCreator, template)
   buildShell()
   const on = (ev, fn) => { ws.on(ev, fn); onWsEvents.push([ev, fn]) }
   on('tree', raf(() => { renderTree(); refreshHeader(); if (!current && ws.children(null).length) select(ws.children(null)[0].id) }))
@@ -225,7 +227,7 @@ function buildShell () {
   const app = $('#app'); app.innerHTML = ''
   app.append(el('div', { class: 'ws' }, [
     el('div', { class: 'side' }, [
-      el('div', { class: 'side-head' }, [el('span', { text: '🎮' }), el('span', { class: 'nm', id: 'pname', text: ws.name })]),
+      el('div', { class: 'side-head' }, [el('span', { text: '📚' }), el('span', { class: 'nm', id: 'pname', text: ws.name })]),
       el('div', { class: 'me', id: 'presence-side' }),
       el('div', { class: 'tree', id: 'tree',
         ondragover: e => { if (e.target.id === 'tree') e.preventDefault() },

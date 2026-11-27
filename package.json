@@ -1,7 +1,7 @@
 {
   "name": "notionbutbetter",
-  "version": "1.1.0",
-  "description": "Workspace colaborativo P2P para gamedev",
+  "version": "1.2.0",
+  "description": "Workspace colaborativo P2P (sem servidor)",
   "main": "main.js",
   "scripts": {
     "start": "electron .",

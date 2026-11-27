@@ -1,11 +1,12 @@
 # NotionButBetter
 
-A Notion-style collaborative workspace built for **game development teams**, with **no server required**. Everyone's computer connects directly to each other (peer-to-peer), and edits sync in real time.
+A Notion-style collaborative workspace for small teams (and game dev projects), with **no server required**. Everyone's computer connects directly to each other (peer-to-peer), and edits sync in real time.
 
 Built with Electron, [Yjs](https://github.com/yjs/yjs) (CRDT) and [Hyperswarm](https://github.com/holepunchto/hyperswarm) (P2P discovery and NAT hole-punching).
 
 ## Features
 
+- **Project templates**: start from *Default*, *Game dev* (Game Design / Art / Code / Audio folders, GDD page…) or *Blank*.
 - **Tree of folders and pages** with emoji icons and names. Nest anything, drag and drop to reorganize, right-click for options.
 - **Block-based pages**: text, headings (H1–H3), bullet lists, to-dos, quotes and code blocks. Markdown shortcuts (`# `, `- `, `[] `, `> `, ` ``` `) and a `/` menu to change block type.
 - **Task manager**: kanban board (To do / In progress / Review / Done) with drag and drop, plus a list view. Tasks have priority, assignee, due date and a collaboratively edited description. Filter by person.

@@ -68,27 +68,33 @@ class Workspace extends EventEmitter {
 
   get name () { return this.meta.get('name') || this.project.name }
 
-  init (isCreator) {
+  init (isCreator, template) {
     this.doc.transact(() => {
       this.members.set(this.profile.id, { name: this.profile.name, color: this.profile.color })
       if (isCreator && !this.meta.get('name')) {
         this.meta.set('name', this.project.name)
-        this._seed()
+        this._seed(template)
       }
     }, LOCAL)
     this.saveNow(); this._watchFile()
     this._startNet()
   }
 
-  _seed () {
-    const f = (t, i) => this.addNode({ type: 'folder', parent: null, title: t, icon: i })
-    const welcome = this.addNode({ type: 'page', parent: null, title: 'Bem-vindo', icon: '👋' })
-    const gd = f('Game Design', '🎮'); const art = f('Arte', '🎨'); const code = f('Código', '💻'); f('Áudio', '🔊')
-    this.addNode({ type: 'board', parent: null, title: 'Tarefas', icon: '✅' })
-    this.addNode({ type: 'page', parent: gd, title: 'Game Design Document', icon: '📜' })
-    this.addNode({ type: 'page', parent: gd, title: 'Mecânicas', icon: '⚙️' })
-    this.addNode({ type: 'page', parent: art, title: 'Referências', icon: '🖼️' })
-    this.addNode({ type: 'page', parent: code, title: 'Arquitetura', icon: '🧩' })
+  _seed (template = 'default') {
+    const f = (t, i, parent = null) => this.addNode({ type: 'folder', parent, title: t, icon: i })
+    const pg = (t, i, parent = null) => this.addNode({ type: 'page', parent, title: t, icon: i })
+    const board = (t = 'Tarefas', i = '✅', parent = null) => this.addNode({ type: 'board', parent, title: t, icon: i })
+    if (template === 'blank') { pg('Primeira página', '📄'); return }
+    const welcome = pg('Bem-vindo', '👋')
+    if (template === 'gamedev') {
+      const gd = f('Game Design', '🎮'); const art = f('Arte', '🎨'); const code = f('Código', '💻'); f('Áudio', '🔊')
+      board()
+      pg('Game Design Document', '📜', gd); pg('Mecânicas', '⚙️', gd); pg('Referências', '🖼️', art); pg('Arquitetura', '🧩', code)
+    } else {
+      const docs = f('Documentos', '📚'); f('Projetos', '🚀')
+      board()
+      pg('Notas', '📝', docs); pg('Reuniões', '🗓️', docs)
+    }
     const arr = this.blocks(welcome)
     arr.delete(0, arr.length)
     const b = (t, x) => this.addBlock(welcome, 1e9, t, x)
