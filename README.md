@@ -10,7 +10,8 @@ Built with Electron, [Yjs](https://github.com/yjs/yjs) (CRDT) and [Hyperswarm](h
 - **Block-based pages**: text, headings (H1–H3), bullet lists, to-dos, quotes and code blocks. Markdown shortcuts (`# `, `- `, `[] `, `> `, ` ``` `) and a `/` menu to change block type.
 - **Task manager**: kanban board (To do / In progress / Review / Done) with drag and drop, plus a list view. Tasks have priority, assignee, due date and a collaboratively edited description. Filter by person.
 - **Real-time collaboration** between any number of people, with presence (who is online and which page they are on).
-- **Local-first storage**: each project is a single file on disk, saved automatically. You can work offline; changes merge automatically when peers reconnect (no conflicts thanks to CRDTs).
+- **Local-first, one file per project**: everything (folders, pages, tasks) lives in a single `.nbb` file in `Documents/NotionButBetter/`, saved automatically. Back it up by copying it. You can work offline; changes merge automatically when peers reconnect (no conflicts thanks to CRDTs).
+- **File-based sync too**: put the `.nbb` in a Dropbox/Google Drive/Syncthing folder (💾 Arquivo > change file location) and changes arriving through the file are merged live. Export a copy, or merge a teammate's `.nbb` into your project at any time.
 - **No hosting**: no backend, no accounts, no database to run.
 
 ## Getting started
@@ -46,7 +47,8 @@ Note: the UI is currently in Portuguese.
 - All data lives in one [Yjs](https://github.com/yjs/yjs) document per project (folders, pages, blocks, tasks, members).
 - The invite code is a random 256-bit key. Its hash is used as a Hyperswarm topic, so only people who have the code can find each other through the DHT. Connections are encrypted by Hyperswarm.
 - Peers exchange Yjs state vectors and updates over direct connections and relay updates for each other, so a mesh of 3+ people converges.
-- The document is persisted to `%APPDATA%/notionbutbetter/projects/<id>.ydoc`.
+- The document is persisted to the project's `.nbb` file (a small header with the project name and key, followed by the Yjs state). The file is watched, so external changes are merged automatically.
+- Networking runs in a separate Node process so the UI never blocks.
 
 ## Limitations
 

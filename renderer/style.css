@@ -1,6 +1,7 @@
 :root {
   --bg: #191919; --bg2: #202020; --bg3: #2a2a2a; --hover: #2f2f2f; --line: #343434;
   --text: #e6e6e6; --dim: #9b9b9b; --accent: #4a9eff; --danger: #e5584f;
+  color-scheme: dark;
   --font: 'Segoe UI', system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
@@ -74,7 +75,7 @@ select option { background: var(--bg2); }
 .presence .av { margin-left: -6px; border: 2px solid var(--bg); }
 .main { flex: 1; overflow-y: auto; }
 .page { max-width: 820px; margin: 0 auto; padding: 48px 48px 200px; }
-.wide { max-width: none; padding: 32px 32px 80px; }
+.wide { max-width: none; padding: 32px 24px 80px; }
 .phead { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
 .phead .bigico { font-size: 44px; line-height: 1; padding: 4px 6px; border-radius: 8px; }
 .phead .bigico:hover { background: var(--hover); }
@@ -86,7 +87,7 @@ select option { background: var(--bg2); }
 .block .handle { opacity: 0; width: 22px; height: 26px; color: var(--dim); flex: none; border-radius: 4px; }
 .block:hover .handle, .block:focus-within .handle { opacity: 1; }
 .block .handle:hover { background: var(--hover); }
-.block .mark { width: 24px; flex: none; text-align: center; line-height: 26px; color: var(--dim); }
+.block .mark { font-size: 18px; width: 24px; flex: none; text-align: center; line-height: 26px; color: var(--dim); }
 .block textarea { flex: 1; resize: none; overflow: hidden; line-height: 26px; padding: 0; min-height: 26px; font-size: 16px; display: block; }
 .block[data-type=h1] textarea { font-size: 30px; font-weight: 700; line-height: 40px; margin-top: 14px; }
 .block[data-type=h2] textarea { font-size: 24px; font-weight: 700; line-height: 34px; margin-top: 10px; }
@@ -97,7 +98,7 @@ select option { background: var(--bg2); }
 .block input[type=checkbox] { margin: 6px 6px 0 6px; width: 16px; height: 16px; accent-color: var(--accent); }
 .block[data-type=h1] .mark, .block[data-type=h2] .mark, .block[data-type=h3] .mark, .block[data-type=code] .mark { display: none; }
 .block textarea::placeholder { color: transparent; }
-.block textarea:focus::placeholder { color: #555; }
+.block textarea:focus::placeholder, .block:only-child textarea::placeholder { color: #555; }
 .pad { height: 160px; cursor: text; }
 
 /* PASTA */
@@ -113,7 +114,7 @@ select option { background: var(--bg2); }
 .seg { display: flex; background: var(--bg3); border-radius: 6px; overflow: hidden; }
 .seg button { padding: 6px 12px; } .seg button.on { background: var(--accent); color: #fff; }
 .kanban { display: flex; gap: 14px; align-items: flex-start; overflow-x: auto; padding-bottom: 20px; }
-.col { width: 290px; flex: none; background: var(--bg2); border-radius: 10px; padding: 10px; border: 1px solid transparent; }
+.col { flex: 1 1 200px; min-width: 200px; max-width: 420px; background: var(--bg2); border-radius: 10px; padding: 10px; border: 1px solid transparent; }
 .col.over { border-color: var(--accent); }
 .col h4 { margin: 2px 4px 10px; display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .col h4 .pill { width: 10px; height: 10px; border-radius: 50%; }

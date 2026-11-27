@@ -1,13 +1,26 @@
 // Workspace: Yjs (CRDT) + persistência em disco + sync P2P via Hyperswarm (sem servidor próprio)
 const Y = require('yjs')
 const awarenessProtocol = require('y-protocols/awareness')
-const Hyperswarm = require('hyperswarm')
+const { fork } = require('child_process')
 const crypto = require('crypto')
 const fs = require('fs')
 const path = require('path')
 const { EventEmitter } = require('events')
 
 const LOCAL = 'local-origin'
+const MAGIC = Buffer.from('NBB1')
+function wrapNbb (name, key, update) {
+  const header = Buffer.from(JSON.stringify({ v: 1, app: 'notionbutbetter', name, key, saved: new Date().toISOString() }))
+  const len = Buffer.alloc(4); len.writeUInt32BE(header.length)
+  return Buffer.concat([MAGIC, len, header, Buffer.from(update)])
+}
+function encodeNbb (ws) { return wrapNbb(ws.name, ws.project.key, Y.encodeStateAsUpdate(ws.doc)) }
+function decodeNbb (buf) {
+  if (buf.length < 8 || !buf.subarray(0, 4).equals(MAGIC)) throw new Error('Arquivo inválido (não é um .nbb)')
+  const hl = buf.readUInt32BE(4)
+  const header = JSON.parse(buf.subarray(8, 8 + hl).toString('utf8'))
+  return { header, update: new Uint8Array(buf.subarray(8 + hl)) }
+}
 const uid = () => crypto.randomBytes(6).toString('hex')
 
 const STATUSES = [
@@ -21,11 +34,11 @@ const PRIORITIES = [
 ]
 
 class Workspace extends EventEmitter {
-  constructor (project, profile, dir) {
+  constructor (project, profile) {
     super()
-    this.project = project // {id, key, name}
+    this.project = project // {id, key, name, file}
     this.profile = profile // {id, name, color}
-    this.file = path.join(dir, project.id + '.ydoc')
+    this.file = project.file
     this.doc = new Y.Doc()
     this.nodes = this.doc.getMap('nodes')
     this.tasks = this.doc.getMap('tasks')
@@ -35,8 +48,9 @@ class Workspace extends EventEmitter {
     this.awareness = new awarenessProtocol.Awareness(this.doc)
     this.awareness.setLocalState({ user: { id: profile.id, name: profile.name, color: profile.color }, page: null })
 
+    this._lastHash = null
     if (fs.existsSync(this.file)) {
-      try { Y.applyUpdate(this.doc, fs.readFileSync(this.file), 'disk') } catch (e) { console.error(e) }
+      try { this._mergeFile(true) } catch (e) { console.error('load', e); this.loadError = String(e.message || e) }
     }
     this.doc.on('update', (u, origin) => {
       this._scheduleSave()
@@ -62,6 +76,7 @@ class Workspace extends EventEmitter {
         this._seed()
       }
     }, LOCAL)
+    this.saveNow(); this._watchFile()
     this._startNet()
   }
 
@@ -87,72 +102,106 @@ class Workspace extends EventEmitter {
     b('todo', 'Convidar o pessoal com o botão "Convidar" lá em cima')
   }
 
-  // ---------- persistência ----------
+  // ---------- persistência (arquivo .nbb único = backup + sync por pasta) ----------
+  encode () { return encodeNbb(this) }
+  _hash (buf) { return crypto.createHash('sha1').update(buf).digest('hex') }
+  // lê o arquivo do disco e mescla no doc (CRDT: nunca perde nada)
+  _mergeFile (initial) {
+    const buf = fs.readFileSync(this.file)
+    const h = this._hash(buf)
+    if (!initial && h === this._lastHash) return false
+    const { update } = decodeNbb(buf)
+    Y.applyUpdate(this.doc, update, 'file')
+    this._lastHash = h
+    return true
+  }
   _scheduleSave () {
     clearTimeout(this._st)
     this._st = setTimeout(() => this.saveNow(), 400)
   }
   saveNow () {
+    if (this.loadError) return // nunca sobrescrever um arquivo que não conseguimos ler
     try {
       fs.mkdirSync(path.dirname(this.file), { recursive: true })
+      const buf = this.encode()
       const tmp = this.file + '.tmp'
-      fs.writeFileSync(tmp, Buffer.from(Y.encodeStateAsUpdate(this.doc)))
+      fs.writeFileSync(tmp, buf)
       fs.renameSync(tmp, this.file)
-    } catch (e) { console.error('save', e) }
+      this._lastHash = this._hash(buf)
+      this.saveError = null
+    } catch (e) { console.error('save', e); this.saveError = String(e.message || e); this.emit('saveError') }
+  }
+  _watchFile () {
+    this._unwatch()
+    try {
+      const dir = path.dirname(this.file); const base = path.basename(this.file)
+      this._watcher = fs.watch(dir, (ev, name) => {
+        if (name && name !== base) return
+        clearTimeout(this._wt)
+        this._wt = setTimeout(() => {
+          try { if (fs.existsSync(this.file) && this._mergeFile(false)) { this.emit('fileMerged'); this.saveNow() } } catch (e) { console.error('watch', e) }
+        }, 600)
+      })
+      this._watcher.on('error', () => {})
+    } catch (e) { console.error('watch', e) }
+  }
+  _unwatch () { if (this._watcher) { try { this._watcher.close() } catch {} this._watcher = null } }
+  // mescla um .nbb vindo de fora (backup de um amigo, etc.)
+  importBuffer (buf) {
+    const { header, update } = decodeNbb(buf)
+    if (header.key && header.key !== this.project.key) throw new Error('Este arquivo é de OUTRO projeto (código diferente).')
+    Y.applyUpdate(this.doc, update, 'import')
+    this.saveNow()
+  }
+  exportTo (file) { fs.writeFileSync(file, this.encode()) }
+  moveFileTo (file) {
+    this._unwatch()
+    this.file = file; this.project.file = file
+    this._lastHash = null
+    if (fs.existsSync(file)) { try { this._mergeFile(true) } catch (e) { throw e } }
+    this.saveNow(); this._watchFile()
   }
 
-  // ---------- rede P2P ----------
+  // ---------- rede P2P (processo Node separado: netproc.js) ----------
   _startNet () {
     try {
-      this.swarm = new Hyperswarm()
-      this.swarm.on('error', () => {})
-      this.swarm.on('connection', conn => this._onConn(conn))
-      const topic = crypto.createHash('sha256').update('nbb-v1:' + this.project.key).digest()
-      this.discovery = this.swarm.join(topic, { client: true, server: true })
-      this.discovery.flushed().then(() => { this.netReady = true; this.emit('peers') }).catch(() => {})
+      this.peerById = new Map()
+      this.child = fork(path.join(__dirname, 'netproc.js'), [], {
+        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, serialization: 'advanced', stdio: ['ignore', 'inherit', 'inherit', 'ipc']
+      })
+      this.child.on('error', e => { this.netError = String(e); console.error('net', e) })
+      this.child.on('message', m => this._onNet(m))
+      this.child.on('exit', () => { this.child = null; this.peers.clear(); this.emit('peers') })
+      this.child.send({ t: 'start', key: this.project.key })
     } catch (e) { console.error('net', e); this.netError = String(e) }
   }
-  _frame (type, payload) {
-    const b = Buffer.alloc(5 + payload.length)
-    b.writeUInt32BE(payload.length + 1, 0); b[4] = type
-    Buffer.from(payload.buffer, payload.byteOffset, payload.length).copy(b, 5)
-    return b
-  }
-  _send (peer, type, payload) { try { peer.conn.write(this._frame(type, payload)) } catch {} }
-  _broadcast (type, payload, except) {
-    if (!this.peers.size) return
-    const f = this._frame(type, payload)
-    for (const p of this.peers) if (p !== except) { try { p.conn.write(f) } catch {} }
-  }
-  _onConn (conn) {
-    const peer = { conn, buf: Buffer.alloc(0) }
-    this.peers.add(peer)
-    this.emit('peers')
-    conn.on('error', () => {})
-    conn.on('close', () => {
-      this.peers.delete(peer)
-      if (peer.clients && peer.clients.size) awarenessProtocol.removeAwarenessStates(this.awareness, [...peer.clients], 'peer-gone')
+  _onNet (m) {
+    if (m.t === 'ready') { this.netReady = true; this.emit('peers') }
+    else if (m.t === 'open') {
+      const peer = { id: m.id, clients: new Set() }
+      this.peers.add(peer); this.peerById.set(m.id, peer)
+      this._send(peer, 0, Y.encodeStateVector(this.doc))
+      this._send(peer, 2, awarenessProtocol.encodeAwarenessUpdate(this.awareness, [...this.awareness.getStates().keys()]))
       this.emit('peers')
-    })
-    conn.on('data', d => {
-      peer.buf = Buffer.concat([peer.buf, d])
-      while (peer.buf.length >= 4) {
-        const len = peer.buf.readUInt32BE(0)
-        if (peer.buf.length < 4 + len) break
-        const type = peer.buf[4]
-        const payload = new Uint8Array(peer.buf.subarray(5, 4 + len))
-        peer.buf = peer.buf.subarray(4 + len)
-        try { this._onMsg(peer, type, payload) } catch (e) { console.error('msg', e) }
-      }
-    })
-    this._send(peer, 0, Y.encodeStateVector(this.doc))
-    this._send(peer, 2, awarenessProtocol.encodeAwarenessUpdate(this.awareness, [...this.awareness.getStates().keys()]))
+    } else if (m.t === 'close') {
+      const peer = this.peerById.get(m.id); if (!peer) return
+      this.peers.delete(peer); this.peerById.delete(m.id)
+      if (peer.clients.size) awarenessProtocol.removeAwarenessStates(this.awareness, [...peer.clients], 'peer-gone')
+      this.emit('peers')
+    } else if (m.t === 'msg') {
+      const peer = this.peerById.get(m.id); if (!peer) return
+      try { this._onMsg(peer, m.type, m.payload) } catch (e) { console.error('msg', e) }
+    }
+  }
+  _send (peer, type, payload) { if (this.child) try { this.child.send({ t: 'to', id: peer.id, type, payload }) } catch {} }
+  _broadcast (type, payload, except) {
+    if (!this.child || !this.peers.size) return
+    try { this.child.send({ t: 'all', type, payload, except: except && except.id }) } catch {}
   }
   _onMsg (peer, type, payload) {
     if (type === 0) this._send(peer, 1, Y.encodeStateAsUpdate(this.doc, payload))
     else if (type === 1) Y.applyUpdate(this.doc, payload, peer)
     else if (type === 2) {
-      peer.clients = peer.clients || new Set()
       const before = new Set(this.awareness.getStates().keys())
       awarenessProtocol.applyAwarenessUpdate(this.awareness, payload, peer)
       for (const id of this.awareness.getStates().keys()) if (!before.has(id) && id !== this.awareness.clientID) peer.clients.add(id)
@@ -170,9 +219,9 @@ class Workspace extends EventEmitter {
   }
 
   async close () {
-    clearTimeout(this._st); this.saveNow()
+    clearTimeout(this._st); clearTimeout(this._wt); this._unwatch(); this.saveNow()
     try { awarenessProtocol.removeAwarenessStates(this.awareness, [this.awareness.clientID], 'close') } catch {}
-    try { await this.swarm.destroy() } catch {}
+    if (this.child) { try { this.child.send({ t: 'stop' }) } catch {}; const c = this.child; setTimeout(() => { try { c.kill() } catch {} }, 1500) }
     this.awareness.destroy(); this.doc.destroy()
   }
 
@@ -318,4 +367,4 @@ function bindTextarea (ta, ytext) {
   return () => { ta.removeEventListener('input', onInput); ytext.unobserve(obs) }
 }
 
-module.exports = { Workspace, bindTextarea, STATUSES, PRIORITIES, uid, LOCAL }
+module.exports = { decodeNbb, wrapNbb, Workspace, bindTextarea, STATUSES, PRIORITIES, uid, LOCAL }

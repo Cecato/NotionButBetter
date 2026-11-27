@@ -2,7 +2,7 @@ const { ipcRenderer, clipboard } = require('electron')
 const path = require('path')
 const fs = require('fs')
 const crypto = require('crypto')
-const { Workspace, bindTextarea, STATUSES, PRIORITIES, uid, LOCAL } = require('./store.js')
+const { Workspace, bindTextarea, decodeNbb, wrapNbb, STATUSES, PRIORITIES, uid, LOCAL } = require('./store.js')
 
 // ---------- helpers ----------
 const $ = s => document.querySelector(s)
@@ -25,7 +25,8 @@ function toast (msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show')
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2200)
 }
-function raf (fn) { let p = false; return () => { if (p) return; p = true; requestAnimationFrame(() => { p = false; fn() }) } }
+// debounce por timeout (rAF pára quando a janela está minimizada/oculta e perderíamos atualizações)
+function raf (fn) { let p = false; return () => { if (p) return; p = true; setTimeout(() => { p = false; fn() }, 30) } }
 const COLORS = ['#ff7a7a', '#ffb86b', '#f6e05e', '#7be0a0', '#6bd6e6', '#7aa7ff', '#c39bff', '#ff8ad8']
 const EMOJIS = '📁 📂 📄 📝 📜 📚 📌 🎮 🕹️ 👾 🎯 🏆 ⚔️ 🛡️ 🏹 🧙 🐉 👹 💀 🚀 🌍 🗺️ 🏰 🌲 🎨 🖌️ 🖼️ 🎬 🎞️ 🎭 🔊 🎵 🎧 🎹 💻 ⚙️ 🧩 🔧 🛠️ 🐛 🔬 🧪 💡 ⭐ 🔥 ❤️ ✅ ❌ ⚠️ 📅 ⏱️ 💰 📈 📊 🧠 💬 🔒 🔗 📦 🧱 🧮 🎲'.split(' ')
 
@@ -77,12 +78,28 @@ function modal (build) {
 }
 
 // ---------- estado global ----------
-let dataDir, settingsFile, settings, ws = null
+let dataDir, docsDir, settingsFile, settings, ws = null
 let current = null // id do nó aberto
 let expanded = new Set()
 let viewDisposers = []
 let onWsEvents = []
 
+// cada projeto = 1 arquivo .nbb com TODO o conteúdo (backup / sync por pasta)
+function ensureFileName (p) {
+  const safe = (p.name || 'projeto').replace(/[^\w\- ]+/g, '').trim().slice(0, 40) || 'projeto'
+  p.file = path.join(docsDir, `${safe}-${p.id.slice(0, 4)}.nbb`)
+}
+function ensureFile (p) {
+  if (p.file) return
+  ensureFileName(p)
+  const legacy = path.join(dataDir, 'projects', p.id + '.ydoc') // versão 1.0.0
+  try {
+    if (fs.existsSync(legacy) && !fs.existsSync(p.file)) {
+      fs.mkdirSync(docsDir, { recursive: true })
+      fs.writeFileSync(p.file, wrapNbb(p.name, p.key, fs.readFileSync(legacy)))
+    }
+  } catch (e) { console.error('migrate', e) }
+}
 function saveSettings () { fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2)) }
 
 async function main () {
@@ -91,6 +108,8 @@ async function main () {
   try { settings = JSON.parse(fs.readFileSync(settingsFile, 'utf8')) } catch { settings = {} }
   settings.profile = settings.profile || { id: uid(), name: '', color: COLORS[Math.floor(Math.random() * COLORS.length)] }
   settings.projects = settings.projects || []
+  docsDir = path.join(await ipcRenderer.invoke('documents'), 'NotionButBetter')
+  settings.projects.forEach(ensureFile)
   saveSettings()
   renderHome()
 }
@@ -108,28 +127,41 @@ function renderHome () {
     if (needName()) return
     const n = pname.value.trim(); if (!n) { toast('Dê um nome ao projeto'); pname.focus(); return }
     const p = { id: uid(), key: crypto.randomBytes(32).toString('hex'), name: n }
-    settings.projects.push(p); saveSettings(); openProject(p, true)
+    ensureFile(p); settings.projects.push(p); saveSettings(); openProject(p, true)
   }
   const join = () => {
     if (needName()) return
     const key = code.value.trim().replace(/^nbb-/, '')
     if (!/^[0-9a-f]{64}$/i.test(key)) { toast('Código inválido'); return }
     let p = settings.projects.find(x => x.key === key.toLowerCase())
-    if (!p) { p = { id: uid(), key: key.toLowerCase(), name: 'Projeto compartilhado' }; settings.projects.push(p); saveSettings() }
+    if (!p) { p = { id: uid(), key: key.toLowerCase(), name: 'Projeto compartilhado' }; ensureFile(p); settings.projects.push(p); saveSettings() }
     openProject(p, false)
   }
 
+  const openFile = async () => {
+    if (needName()) return
+    const f = await ipcRenderer.invoke('openDialog', { title: 'Abrir projeto', filters: [{ name: 'Projeto NotionButBetter', extensions: ['nbb'] }], properties: ['openFile'] })
+    if (!f) return
+    try {
+      const buf = fs.readFileSync(f); const { header } = decodeNbb(buf)
+      if (!/^[0-9a-f]{64}$/i.test(header.key || '')) throw new Error('arquivo sem chave de projeto')
+      let p = settings.projects.find(x => x.key === header.key)
+      if (p) { await openProject(p, false); try { ws.importBuffer(buf); toast('Conteúdo do arquivo mesclado ao projeto') } catch (e) { toast(e.message) } return }
+      p = { id: uid(), key: header.key, name: header.name || 'Projeto', file: f }
+      settings.projects.push(p); saveSettings(); openProject(p, false)
+    } catch (e) { toast('Não foi possível abrir: ' + e.message) }
+  }
   const list = el('div')
   if (!settings.projects.length) list.append(el('div', { class: 'dim', text: 'Nenhum projeto ainda.' }))
   for (const p of settings.projects) {
     list.append(el('div', { class: 'proj', onclick: () => { if (!needName()) openProject(p, false) } }, [
-      el('span', { class: 'ic', text: '🎮' }), el('span', { class: 'nm', text: p.name }),
+      el('span', { class: 'ic', text: '🎮' }),
+      el('span', { class: 'nm' }, [el('div', { text: p.name }), el('div', { class: 'dim small', style: 'font-weight:400', text: p.file })]),
+      el('button', { class: 'btn small', text: '📂', title: 'Mostrar arquivo na pasta', onclick: e => { e.stopPropagation(); ipcRenderer.invoke('reveal', p.file) } }),
       el('button', { class: 'btn danger small', text: 'Remover', onclick: e => {
         e.stopPropagation()
-        if (confirm(`Remover "${p.name}" deste computador? (os amigos continuam com a cópia deles)`)) {
-          settings.projects = settings.projects.filter(x => x !== p); saveSettings()
-          try { fs.unlinkSync(path.join(dataDir, 'projects', p.id + '.ydoc')) } catch {}
-          renderHome()
+        if (confirm(`Remover "${p.name}" da lista?\n\nO arquivo .nbb continua no disco (${p.file}) e você pode reabri-lo depois.`)) {
+          settings.projects = settings.projects.filter(x => x !== p); saveSettings(); renderHome()
         }
       } })
     ]))
@@ -140,6 +172,7 @@ function renderHome () {
     el('div', { class: 'card' }, [el('h3', { text: 'Seu perfil' }), name]),
     el('div', { class: 'card' }, [el('h3', { text: 'Criar novo projeto' }), el('div', { class: 'row' }, [pname, el('button', { class: 'btn primary', text: 'Criar', onclick: create })])]),
     el('div', { class: 'card' }, [el('h3', { text: 'Entrar no projeto de um amigo' }), el('div', { class: 'row' }, [code, el('button', { class: 'btn primary', text: 'Entrar', onclick: join })])]),
+    el('div', { class: 'card' }, [el('h3', { text: 'Abrir arquivo de projeto (.nbb)' }), el('div', { class: 'dim small', style: 'margin-bottom:10px', text: 'Abre um backup ou um arquivo que um amigo mandou (ou que está numa pasta sincronizada: Dropbox, Drive, Syncthing…).' }), el('button', { class: 'btn', text: '📥 Escolher arquivo…', onclick: openFile })]),
     el('div', { class: 'card' }, [el('h3', { text: 'Seus projetos' }), list])
   ]))
   pname.addEventListener('keydown', e => e.key === 'Enter' && create())
@@ -150,13 +183,16 @@ function renderHome () {
 async function openProject (p, isCreator) {
   settings.profile.name = settings.profile.name.trim()
   saveSettings()
-  ws = new Workspace(p, settings.profile, path.join(dataDir, 'projects'))
+  ws = new Workspace(p, settings.profile)
+  if (ws.loadError) { const w = ws; ws = null; alert('Não consegui ler o arquivo do projeto:\n' + p.file + '\n\n' + w.loadError + '\n\nO arquivo NÃO foi alterado.'); return }
   try { expanded = new Set(JSON.parse(localStorage.getItem('exp:' + p.id) || '[]')) } catch { expanded = new Set() }
   current = localStorage.getItem('cur:' + p.id) || null
   ws.init(isCreator)
   buildShell()
   const on = (ev, fn) => { ws.on(ev, fn); onWsEvents.push([ev, fn]) }
-  on('tree', raf(() => { renderTree(); refreshHeader() }))
+  on('tree', raf(() => { renderTree(); refreshHeader(); if (!current && ws.children(null).length) select(ws.children(null)[0].id) }))
+  on('fileMerged', () => toast('Arquivo do projeto mudou no disco — mesclado'))
+  on('saveError', () => toast('⚠️ Erro ao salvar o arquivo: ' + ws.saveError))
   on('awareness', raf(() => { renderTree(); renderPresence() }))
   on('peers', raf(renderPresence))
   on('members', raf(renderPresence))
@@ -164,6 +200,12 @@ async function openProject (p, isCreator) {
     const nm = ws.meta.get('name')
     if (nm && p.name !== nm) { p.name = nm; saveSettings() }
     $('#pname').textContent = ws.name
+    // projeto que entrou por convite: renomeia o arquivo padrão quando o nome real chegar
+    if (nm && path.basename(p.file).startsWith('Projeto compartilhado-') && path.dirname(p.file) === docsDir) {
+      const old = p.file; const tmp = { id: p.id, name: nm }; tmp.file = null
+      ensureFileName(tmp)
+      try { ws.moveFileTo(tmp.file); try { fs.unlinkSync(old) } catch {} saveSettings() } catch (e) { console.error(e) }
+    }
   })
   renderTree(); renderPresence()
   const first = ws.children(null)[0]
@@ -201,6 +243,7 @@ function buildShell () {
         el('div', { class: 'crumbs', id: 'crumbs' }),
         el('div', { class: 'presence', id: 'presence' }),
         el('div', { class: 'status', id: 'status' }),
+        el('button', { class: 'btn', text: '💾 Arquivo', onclick: showFileModal }),
         el('button', { class: 'btn primary', text: '🔗 Convidar', onclick: showInvite })
       ]),
       el('div', { class: 'main', id: 'main' })
@@ -224,6 +267,34 @@ function showInvite () {
   })
 }
 
+function showFileModal () {
+  modal((box, close) => {
+    const pathEl = el('div', { class: 'code', text: ws.file })
+    box.append(
+      el('h2', { text: 'Arquivo do projeto' }),
+      el('div', { class: 'dim', text: 'Todo o conteúdo (páginas, pastas, tarefas) fica em UM arquivo .nbb, salvo automaticamente. Copie-o para fazer backup. Se ele estiver numa pasta sincronizada (Dropbox, Google Drive, Syncthing, git…), as mudanças que chegarem pelo arquivo são mescladas automaticamente, sem conflito.' }),
+      pathEl,
+      el('div', { class: 'row', style: 'flex-wrap:wrap' }, [
+        el('button', { class: 'btn', text: '📂 Mostrar na pasta', onclick: () => ipcRenderer.invoke('reveal', ws.file) }),
+        el('button', { class: 'btn', text: '📤 Exportar cópia…', onclick: async () => {
+          const f = await ipcRenderer.invoke('saveDialog', { title: 'Exportar cópia', defaultPath: `${ws.name}-backup.nbb`, filters: [{ name: 'Projeto NotionButBetter', extensions: ['nbb'] }] })
+          if (f) { try { ws.exportTo(f); toast('Cópia exportada') } catch (e) { toast('Erro: ' + e.message) } }
+        } }),
+        el('button', { class: 'btn', text: '📥 Mesclar arquivo…', onclick: async () => {
+          const f = await ipcRenderer.invoke('openDialog', { title: 'Mesclar arquivo .nbb', filters: [{ name: 'Projeto NotionButBetter', extensions: ['nbb'] }], properties: ['openFile'] })
+          if (f) { try { ws.importBuffer(fs.readFileSync(f)); toast('Arquivo mesclado ao projeto') } catch (e) { toast(e.message) } }
+        } }),
+        el('button', { class: 'btn', text: '📁 Mudar local do arquivo…', onclick: async () => {
+          const f = await ipcRenderer.invoke('saveDialog', { title: 'Novo local do arquivo do projeto', defaultPath: ws.file, filters: [{ name: 'Projeto NotionButBetter', extensions: ['nbb'] }] })
+          if (f) { try { ws.moveFileTo(f); saveSettings(); pathEl.textContent = ws.file; toast('Arquivo movido (o antigo continua onde estava)') } catch (e) { toast('Erro: ' + e.message) } }
+        } })
+      ]),
+      el('p', { class: 'dim small', text: 'Atenção: o arquivo contém a chave de acesso do projeto — não o publique.' }),
+      el('div', { class: 'row', style: 'justify-content:flex-end' }, [el('button', { class: 'btn primary', text: 'Fechar', onclick: close })])
+    )
+  })
+}
+
 function renderPresence () {
   if (!ws) return
   const online = ws.online
@@ -232,7 +303,8 @@ function renderPresence () {
   if (side) {
     side.innerHTML = ''
     const me = settings.profile
-    side.append(avatar(me), ...online.map(u => avatar(u)))
+    const mine = avatar(me); mine.title = me.name + ' (você)'; mine.style.outline = '2px solid #fff4'
+    side.append(mine, ...online.map(u => avatar(u)))
   }
   const st = $('#status'); if (!st) return
   st.innerHTML = ''
@@ -242,11 +314,12 @@ function renderPresence () {
 }
 
 // ---------- ÁRVORE ----------
-let dragId = null
+let dragId = null; let treePending = false
 function persistExp () { localStorage.setItem('exp:' + ws.project.id, JSON.stringify([...expanded])) }
 
 function renderTree () {
   if (!ws) return
+  if (dragId) { treePending = true; return }
   const root = $('#tree'); root.innerHTML = ''
   const online = ws.online
   const walk = (parent, depth) => {
@@ -275,7 +348,7 @@ function treeRow (n, depth, hasKids, online) {
   row.addEventListener('click', () => { select(n.id); if (n.type === 'folder' && hasKids) toggle(n.id, true) })
   row.addEventListener('contextmenu', e => { e.preventDefault(); nodeMenu(e.clientX, e.clientY, n) })
   row.addEventListener('dragstart', e => { dragId = n.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', n.id) })
-  row.addEventListener('dragend', () => { dragId = null; clearDrop() })
+  row.addEventListener('dragend', () => { dragId = null; clearDrop(); if (treePending) { treePending = false; renderTree() } })
   const zone = e => {
     const r = row.getBoundingClientRect(); const y = (e.clientY - r.top) / r.height
     if (n.type === 'board') return y < 0.5 ? 'before' : 'after'
@@ -365,7 +438,7 @@ function renderMain () {
   const main = $('#main'); main.innerHTML = ''
   refreshHeader()
   const n = current ? ws.nodeData(current) : null
-  if (!n) { main.append(el('div', { class: 'page' }, [el('div', { class: 'empty', text: 'Selecione ou crie algo na barra lateral.' })])); return }
+  if (!n) { main.append(el('div', { class: 'page' }, [el('div', { class: 'empty', text: ws.allNodes().length ? 'Selecione ou crie algo na barra lateral.' : '⏳ Sincronizando com seus amigos… (pode levar alguns segundos; o conteúdo aparece sozinho quando alguém estiver online)' })])); return }
   const head = el('div', { class: 'phead' }, [
     el('button', { class: 'bigico', id: 'big-icon', text: n.icon, onclick: e => pickIcon(e.clientX, e.clientY, ic => ws.setNode(n.id, 'icon', ic)) }),
     el('input', { id: 'title-input', placeholder: 'Sem título', value: n.title, oninput: e => ws.setNode(n.id, 'title', e.target.value) })
@@ -531,7 +604,7 @@ function renderPage (pageId, body, wrap) {
         if (had) { e.ta.focus(); e.ta.setSelectionRange(...s) }
       }
     })
-    requestAnimationFrame(() => els.forEach(e => e.ta.dispatchEvent(new Event('autosize'))))
+    setTimeout(() => els.forEach(e => e.ta.dispatchEvent(new Event('autosize'))), 0)
   }
   const obs = events => {
     let structural = false
