@@ -228,7 +228,9 @@ function buildShell () {
   app.append(el('div', { class: 'ws' }, [
     el('div', { class: 'side' }, [
       el('div', { class: 'side-head' }, [el('span', { text: '📚' }), el('span', { class: 'nm', id: 'pname', text: ws.name })]),
-      el('div', { class: 'me', id: 'presence-side' }),
+      el('div', { class: 'sec-label', text: 'PESSOAS' }),
+      el('div', { class: 'people', id: 'presence-side' }),
+      el('div', { class: 'sec-label', text: 'PÁGINAS' }),
       el('div', { class: 'tree', id: 'tree',
         ondragover: e => { if (e.target.id === 'tree') e.preventDefault() },
         ondrop: e => { if (e.target.id === 'tree' && dragId) { ws.moveNode(dragId, null); dragId = null } },
@@ -305,8 +307,20 @@ function renderPresence () {
   if (side) {
     side.innerHTML = ''
     const me = settings.profile
-    const mine = avatar(me); mine.title = me.name + ' (você)'; mine.style.outline = '2px solid #fff4'
-    side.append(mine, ...online.map(u => avatar(u)))
+    const onlineIds = new Set(online.map(u => u.id))
+    const person = (u, label, isOn, page) => el('div', { class: 'person' + (isOn ? '' : ' off'), title: page || '' }, [
+      avatar(u), el('span', { class: 'pn', text: u.name }), label && el('span', { class: 'pl', text: label }),
+      el('i', { class: 'pdot' + (isOn ? ' on' : '') })
+    ])
+    side.append(person(me, 'você', true))
+    const known = []; ws.members.forEach((v, k) => { if (k !== me.id) known.push({ id: k, name: v.name, color: v.color }) })
+    known.sort((x, y) => (onlineIds.has(y.id) - onlineIds.has(x.id)) || x.name.localeCompare(y.name))
+    for (const u of known) {
+      const on = online.find(o => o.id === u.id)
+      const pg = on && on.page && ws.nodeData(on.page)
+      side.append(person(u, pg ? '· ' + pg.title : '', !!on))
+    }
+    if (!known.length) side.append(el('div', { class: 'dim small', style: 'padding:2px 6px', text: 'Só você por enquanto. Use 🔗 Convidar.' }))
   }
   const st = $('#status'); if (!st) return
   st.innerHTML = ''
