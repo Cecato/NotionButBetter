@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import fs from 'fs'
 import path from 'path'
 import { clipboard } from 'electron'
-import { A, saveSettings, ensureFileName, reveal, openDialog, saveDialog, NBB_FILTER } from '../lib/appdata'
+import { A, saveSettings, ensureFileName } from '../lib/appdata'
 import { useConfig, useUI, useWsEvent } from '../hooks'
 import { Avatar, IconPickerContent } from './overlays'
 import Tree from './Tree'
@@ -32,6 +32,9 @@ export default function Shell ({ ws, onLeave }) {
   useEffect(() => {
     if (!node) { const first = ws.children(null)[0]; if (first) select(first.id); else ws.setPage(null) } else ws.setPage(current)
   })
+
+  // depuração: window.__ws no console / via CDP
+  useEffect(() => { window.__ws = ws; return () => { delete window.__ws } }, [ws])
 
   // salvar ao fechar, avisos de arquivo, renomear arquivo padrão quando o nome real chegar
   useEffect(() => {
@@ -87,7 +90,7 @@ export default function Shell ({ ws, onLeave }) {
     <div className="ws">
       <Sidebar {...ctx} onLeave={onLeave} onSettings={() => setView('settings')} settingsOpen={view === 'settings'} />
       <div className="mainwrap">
-        <Topbar ws={ws} node={view === 'node' ? node : null} select={select} onFile={() => ui.openModal(close => <FileModal ws={ws} close={close} />)} onInvite={() => ui.openModal(close => <InviteModal ws={ws} close={close} />)} />
+        <Topbar ws={ws} node={view === 'node' ? node : null} select={select} onInvite={() => ui.openModal(close => <InviteModal ws={ws} close={close} />)} />
         <div className="main">
           {view === 'settings'
             ? <Settings ws={ws} onBack={() => setView('node')} />
@@ -135,7 +138,7 @@ function Sidebar ({ ws, onLeave, onSettings, settingsOpen, createNode, newMenu, 
   )
 }
 
-function Topbar ({ ws, node, select, onFile, onInvite }) {
+function Topbar ({ ws, node, select, onInvite }) {
   const online = ws.online
   const n = ws.peerCount
   const crumbs = []
@@ -155,7 +158,6 @@ function Topbar ({ ws, node, select, onFile, onInvite }) {
       <div className="status" title={n ? 'Conectado direto (P2P)' : 'Ninguém conectado agora. Suas alterações ficam salvas e sincronizam quando alguém entrar.'}>
         <i className={n ? 'on' : ''} /><span>{n ? `${online.length || n} online` : (ws.netReady ? 'aguardando amigos…' : 'conectando…')}</span>
       </div>
-      <button className="btn" onClick={onFile}>💾 Arquivo</button>
       <button className="btn primary" onClick={onInvite}>🔗 Convidar</button>
     </div>
   )
@@ -173,35 +175,5 @@ function InviteModal ({ ws, close }) {
       <button className="btn" onClick={close}>Fechar</button>
     </div>
     <p className="dim small">Quem tem o código acessa o projeto — compartilhe só com seus amigos.</p>
-  </>
-}
-
-function FileModal ({ ws, close }) {
-  const ui = useUI()
-  const [file, setFile] = useState(ws.file)
-  const exportCopy = async () => {
-    const f = await saveDialog({ title: 'Exportar cópia', defaultPath: `${ws.name}-backup.nbb`, filters: NBB_FILTER })
-    if (f) { try { ws.exportTo(f); ui.toast('Cópia exportada') } catch (e) { ui.toast('Erro: ' + e.message) } }
-  }
-  const merge = async () => {
-    const f = await openDialog({ title: 'Mesclar arquivo .nbb', filters: NBB_FILTER, properties: ['openFile'] })
-    if (f) { try { ws.importBuffer(fs.readFileSync(f)); ui.toast('Arquivo mesclado ao projeto') } catch (e) { ui.toast(e.message) } }
-  }
-  const move = async () => {
-    const f = await saveDialog({ title: 'Novo local do arquivo do projeto', defaultPath: ws.file, filters: NBB_FILTER })
-    if (f) { try { ws.moveFileTo(f); saveSettings(); setFile(ws.file); ui.toast('Arquivo movido (o antigo continua onde estava)') } catch (e) { ui.toast('Erro: ' + e.message) } }
-  }
-  return <>
-    <h2>Arquivo do projeto</h2>
-    <div className="dim">Todo o conteúdo (páginas, pastas, tarefas) fica em UM arquivo .nbb, salvo automaticamente. Copie-o para fazer backup. Se ele estiver numa pasta sincronizada (Dropbox, Google Drive, Syncthing, git…), as mudanças que chegarem pelo arquivo são mescladas automaticamente, sem conflito.</div>
-    <div className="code">{file}</div>
-    <div className="row" style={{ flexWrap: 'wrap' }}>
-      <button className="btn" onClick={() => reveal(ws.file)}>📂 Mostrar na pasta</button>
-      <button className="btn" onClick={exportCopy}>📤 Exportar cópia…</button>
-      <button className="btn" onClick={merge}>📥 Mesclar arquivo…</button>
-      <button className="btn" onClick={move}>📁 Mudar local do arquivo…</button>
-    </div>
-    <p className="dim small">Atenção: o arquivo contém a chave de acesso do projeto — não o publique.</p>
-    <div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn primary" onClick={close}>Fechar</button></div>
   </>
 }

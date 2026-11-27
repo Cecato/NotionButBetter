@@ -12,7 +12,7 @@ export const A = { dataDir: '', docsDir: '', settingsFile: '', settings: null }
 
 export async function initAppData () {
   A.dataDir = await ipcRenderer.invoke('userData')
-  A.docsDir = path.join(await ipcRenderer.invoke('documents'), 'NotionButBetter')
+  A.docsDir = await pickProjectsDir()
   A.settingsFile = path.join(A.dataDir, 'settings.json')
   let s
   try { s = JSON.parse(fs.readFileSync(A.settingsFile, 'utf8')) } catch { s = {} }
@@ -21,6 +21,13 @@ export async function initAppData () {
   A.settings = s
   s.projects.forEach(ensureFile)
   saveSettings()
+}
+
+// Pasta padrão dos projetos: "projetos" ao lado do .exe (nada para configurar, fácil de copiar/backup).
+// Se a pasta do exe não for gravável (ex.: Program Files), cai para Documentos/NotionButBetter.
+async function pickProjectsDir () {
+  const tryDir = d => { try { fs.mkdirSync(d, { recursive: true }); const t = path.join(d, '.write-test'); fs.writeFileSync(t, ''); fs.unlinkSync(t); return d } catch { return null } }
+  return tryDir(path.join(await ipcRenderer.invoke('appDir'), 'projetos')) || tryDir(path.join(await ipcRenderer.invoke('documents'), 'NotionButBetter')) || path.join(A.dataDir, 'projetos')
 }
 
 export function saveSettings () { fs.writeFileSync(A.settingsFile, JSON.stringify(A.settings, null, 2)) }

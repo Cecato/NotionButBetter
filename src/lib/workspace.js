@@ -134,7 +134,9 @@ class Workspace extends EventEmitter {
       fs.writeFileSync(tmp, buf)
       fs.renameSync(tmp, this.file)
       this._lastHash = this._hash(buf)
+      this.lastSaved = { at: Date.now(), size: buf.length }
       this.saveError = null
+      this.emit('saved')
     } catch (e) { console.error('save', e); this.saveError = String(e.message || e); this.emit('saveError') }
   }
   _watchFile () {
@@ -166,6 +168,7 @@ class Workspace extends EventEmitter {
     this._lastHash = null
     if (fs.existsSync(file)) { try { this._mergeFile(true) } catch (e) { throw e } }
     this.saveNow(); this._watchFile()
+    this.emit('fileMoved')
   }
 
   // ---------- rede P2P (processo Node separado: netproc.js) ----------

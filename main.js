@@ -51,6 +51,8 @@ function createWindow () {
 
 ipcMain.handle('userData', () => app.getPath('userData'))
 ipcMain.handle('documents', () => app.getPath('documents'))
+// pasta do .exe (instalado/portátil) ou raiz do projeto em desenvolvimento
+ipcMain.handle('appDir', () => (app.isPackaged ? path.dirname(process.execPath) : app.getAppPath()))
 ipcMain.handle('saveDialog', async (e, opts) => (await dialog.showSaveDialog(BrowserWindow.fromWebContents(e.sender), opts)).filePath || null)
 ipcMain.handle('openDialog', async (e, opts) => (await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), opts)).filePaths[0] || null)
 ipcMain.handle('reveal', (e, p) => { shell.showItemInFolder(p) })

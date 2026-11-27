@@ -4,6 +4,7 @@ import { clipboard } from 'electron'
 import { A, COLORS, saveSettings, reveal } from '../lib/appdata'
 import { CONFIG_FIELDS, COLOR_TOKENS, DEFAULT_CONFIG, aiPrompt, configFile } from '../lib/config'
 import { useConfig, useForce, useUI } from '../hooks'
+import ProjectFile from './ProjectFile'
 
 function Row ({ label, children }) {
   return <div className="srow"><div className="lbl">{label}</div><div className="ctl">{children}</div></div>
@@ -38,6 +39,15 @@ export default function Settings ({ ws, onBack }) {
       {onBack && <button className="back" onClick={onBack}>← Voltar</button>}
       <h1>⚙️ Configurações</h1>
       <div className="dim" style={{ marginBottom: 20 }}>Tudo aqui é salvo em <code>config.json</code> e vale na hora. Dá para editar o arquivo à mão (ou pedir para uma IA) — veja “Avançado”.</div>
+
+      {ws ? <ProjectFile ws={ws} /> : (
+        <div className="card">
+          <h3>💾 Pasta dos projetos</h3>
+          <div className="dim small" style={{ marginBottom: 8 }}>Novos projetos são salvos aqui, ao lado do programa (nada para configurar). Dá para mover cada projeto depois, dentro do projeto.</div>
+          <div className="code">{A.docsDir}</div>
+          <button className="btn" onClick={() => reveal(A.docsDir)}>📂 Abrir pasta</button>
+        </div>
+      )}
 
       <div className="card">
         <h3>👤 Perfil</h3>

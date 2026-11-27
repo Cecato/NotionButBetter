@@ -12,8 +12,8 @@ Built with Electron, React, [Yjs](https://github.com/yjs/yjs) (CRDT) and [Hypers
 - **Block-based pages**: text, headings (H1–H3), bullet lists, to-dos, quotes and code blocks. Markdown shortcuts (`# `, `- `, `[] `, `> `, ` ``` `) and a `/` menu to change block type.
 - **Task manager**: kanban board (To do / In progress / Review / Done) with drag and drop, plus a list view. Tasks have priority, assignee, due date and a collaboratively edited description. Filter by person.
 - **Real-time collaboration** between any number of people, with presence (who is online and which page they are on).
-- **Local-first, one file per project**: everything (folders, pages, tasks) lives in a single `.nbb` file in `Documents/NotionButBetter/`, saved automatically. Back it up by copying it. You can work offline; changes merge automatically when peers reconnect (no conflicts thanks to CRDTs).
-- **File-based sync too**: put the `.nbb` in a Dropbox/Google Drive/Syncthing folder (💾 Arquivo > change file location) and changes arriving through the file are merged live. Export a copy, or merge a teammate's `.nbb` into your project at any time.
+- **Local-first, one file per project**: everything (folders, pages, tasks) lives in a single `.nbb` file in a `projetos/` folder next to the executable (nothing to configure; falls back to `Documents/NotionButBetter/` if that folder is read-only), saved automatically. Back it up by copying it. You can work offline; changes merge automatically when peers reconnect (no conflicts thanks to CRDTs).
+- **File-based sync too**: put the `.nbb` in a Dropbox/Google Drive/Syncthing folder (Settings > Project file > Change location) and changes arriving through the file are merged live. Export a copy, or merge a teammate's `.nbb` into your project at any time.
 - **No hosting**: no backend, no accounts, no database to run.
 
 ## Getting started

@@ -11,7 +11,7 @@ npm run dev      # esbuild em watch (Ctrl+R na janela recarrega)
 npm run dist     # gera dist/win-unpacked/NotionButBetter.exe
 ```
 O app roda **várias instâncias ao mesmo tempo** (cada uma ganha perfil/pasta de dados própria) — abra duas para testar multiplayer.
-Depuração: `electron . --remote-debugging-port=9301` e conecte via CDP (`Runtime.evaluate`); `ws`, `settings` etc. não são globais, mas o DOM é.
+Depuração: `electron . --remote-debugging-port=9301` e conecte via CDP (`Runtime.evaluate`); o Workspace aberto fica em `window.__ws`.
 
 ## Mapa de arquivos
 | Arquivo | Papel |
