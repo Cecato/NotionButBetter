@@ -4,6 +4,7 @@ import { A } from './lib/appdata'
 import { Workspace } from './lib/workspace'
 import Home from './components/Home'
 import Shell from './components/Shell'
+import { t } from './lib/i18n'
 
 function Root () {
   const [ws, setWs] = useState(null)
@@ -11,7 +12,7 @@ function Root () {
   const openProject = async (p, isCreator, template) => {
     const w = new Workspace(p, A.settings.profile)
     if (w.loadError) {
-      alert('Não consegui ler o arquivo do projeto:\n' + p.file + '\n\n' + w.loadError + '\n\nO arquivo NÃO foi alterado.')
+      alert(t('err.loadProject', { file: p.file, error: w.loadError }))
       return null
     }
     w.init(isCreator, template)

@@ -1,4 +1,4 @@
-// Workspace: Yjs (CRDT) + persistência em disco + sync P2P via Hyperswarm (sem servidor próprio)
+// Workspace: Yjs (CRDT) + on-disk persistence (.nbb file) + P2P sync via Hyperswarm (no server of our own)
 import * as Y from 'yjs'
 import * as awarenessProtocol from 'y-protocols/awareness'
 import { fork } from 'child_process'
@@ -6,6 +6,7 @@ import crypto from 'crypto'
 import fs from 'fs'
 import path from 'path'
 import { EventEmitter } from 'events'
+import { t } from './i18n'
 
 const LOCAL = 'local-origin'
 const MAGIC = Buffer.from('NBB1')
@@ -16,7 +17,7 @@ function wrapNbb (name, key, update) {
 }
 function encodeNbb (ws) { return wrapNbb(ws.name, ws.project.key, Y.encodeStateAsUpdate(ws.doc)) }
 function decodeNbb (buf) {
-  if (buf.length < 8 || !buf.subarray(0, 4).equals(MAGIC)) throw new Error('Arquivo inválido (não é um .nbb)')
+  if (buf.length < 8 || !buf.subarray(0, 4).equals(MAGIC)) throw new Error(t('err.invalidFile'))
   const hl = buf.readUInt32BE(4)
   const header = JSON.parse(buf.subarray(8, 8 + hl).toString('utf8'))
   return { header, update: new Uint8Array(buf.subarray(8 + hl)) }
@@ -24,13 +25,13 @@ function decodeNbb (buf) {
 const uid = () => crypto.randomBytes(6).toString('hex')
 
 const STATUSES = [
-  { id: 'todo', label: 'A fazer', color: '#8b8b8b' },
-  { id: 'doing', label: 'Em progresso', color: '#4a9eff' },
-  { id: 'review', label: 'Revisão', color: '#e8a838' },
-  { id: 'done', label: 'Feito', color: '#4caf7d' }
+  { id: 'todo', key: 'status.todo', color: '#8b8b8b' },
+  { id: 'doing', key: 'status.doing', color: '#4a9eff' },
+  { id: 'review', key: 'status.review', color: '#e8a838' },
+  { id: 'done', key: 'status.done', color: '#4caf7d' }
 ]
 const PRIORITIES = [
-  { id: 'low', label: 'Baixa' }, { id: 'mid', label: 'Média' }, { id: 'high', label: 'Alta' }
+  { id: 'low', key: 'prio.low' }, { id: 'mid', key: 'prio.mid' }, { id: 'high', key: 'prio.high' }
 ]
 
 class Workspace extends EventEmitter {
@@ -80,38 +81,34 @@ class Workspace extends EventEmitter {
     this._startNet()
   }
 
+  // Initial content, written in the language active when the project is created.
   _seed (template = 'default') {
-    const f = (t, i, parent = null) => this.addNode({ type: 'folder', parent, title: t, icon: i })
-    const pg = (t, i, parent = null) => this.addNode({ type: 'page', parent, title: t, icon: i })
-    const board = (t = 'Tarefas', i = '✅', parent = null) => this.addNode({ type: 'board', parent, title: t, icon: i })
-    if (template === 'blank') { pg('Primeira página', '📄'); return }
-    const welcome = pg('Bem-vindo', '👋')
+    const f = (k, i, parent = null) => this.addNode({ type: 'folder', parent, title: t(k), icon: i })
+    const pg = (k, i, parent = null) => this.addNode({ type: 'page', parent, title: t(k), icon: i })
+    const board = (parent = null) => this.addNode({ type: 'board', parent, title: t('seed.tasks'), icon: '✅' })
+    if (template === 'blank') { pg('seed.firstPage', '📄'); return }
+    const welcome = pg('seed.welcome', '👋')
     if (template === 'gamedev') {
-      const gd = f('Game Design', '🎮'); const art = f('Arte', '🎨'); const code = f('Código', '💻'); f('Áudio', '🔊')
+      const gd = f('seed.gameDesign', '🎮'); const art = f('seed.art', '🎨'); const code = f('seed.code', '💻'); f('seed.audio', '🔊')
       board()
-      pg('Game Design Document', '📜', gd); pg('Mecânicas', '⚙️', gd); pg('Referências', '🖼️', art); pg('Arquitetura', '🧩', code)
+      pg('seed.gdd', '📜', gd); pg('seed.mechanics', '⚙️', gd); pg('seed.references', '🖼️', art); pg('seed.architecture', '🧩', code)
     } else {
-      const docs = f('Documentos', '📚'); f('Projetos', '🚀')
+      const docs = f('seed.docs', '📚'); f('seed.projects', '🚀')
       board()
-      pg('Notas', '📝', docs); pg('Reuniões', '🗓️', docs)
+      pg('seed.notes', '📝', docs); pg('seed.meetings', '🗓️', docs)
     }
     const arr = this.blocks(welcome)
     arr.delete(0, arr.length)
-    const b = (t, x) => this.addBlock(welcome, 1e9, t, x)
-    b('h1', 'Bem-vindo ao seu projeto 🚀')
-    b('text', 'Tudo aqui é editado em tempo real por quem entrar com o código de convite — sem servidor.')
-    b('h2', 'Como usar')
-    b('bullet', 'Crie pastas e páginas na barra lateral (botão + ou clique direito). Arraste para reorganizar.')
-    b('bullet', 'Clique no ícone de qualquer item para trocá-lo.')
-    b('bullet', 'Atalhos de markdown: # título, - lista, [] tarefa, > citação, ``` código.')
-    b('bullet', 'Abra o quadro "Tarefas" para o gerenciador de tarefas (kanban).')
-    b('todo', 'Convidar o pessoal com o botão "Convidar" lá em cima')
+    const b = (type, key) => this.addBlock(welcome, 1e9, type, t(key))
+    b('h1', 'seed.w.h1'); b('text', 'seed.w.p'); b('h2', 'seed.w.h2')
+    b('bullet', 'seed.w.b1'); b('bullet', 'seed.w.b2'); b('bullet', 'seed.w.b3'); b('bullet', 'seed.w.b4')
+    b('todo', 'seed.w.todo')
   }
 
-  // ---------- persistência (arquivo .nbb único = backup + sync por pasta) ----------
+  // ---------- persistence (single .nbb file = backup + folder sync) ----------
   encode () { return encodeNbb(this) }
   _hash (buf) { return crypto.createHash('sha1').update(buf).digest('hex') }
-  // lê o arquivo do disco e mescla no doc (CRDT: nunca perde nada)
+  // read the file from disk and merge it into the doc (CRDT: nothing is ever lost)
   _mergeFile (initial) {
     const buf = fs.readFileSync(this.file)
     const h = this._hash(buf)
@@ -126,7 +123,7 @@ class Workspace extends EventEmitter {
     this._st = setTimeout(() => this.saveNow(), 400)
   }
   saveNow () {
-    if (this.loadError) return // nunca sobrescrever um arquivo que não conseguimos ler
+    if (this.loadError) return // never overwrite a file we could not read
     try {
       fs.mkdirSync(path.dirname(this.file), { recursive: true })
       const buf = this.encode()
@@ -154,10 +151,10 @@ class Workspace extends EventEmitter {
     } catch (e) { console.error('watch', e) }
   }
   _unwatch () { if (this._watcher) { try { this._watcher.close() } catch {} this._watcher = null } }
-  // mescla um .nbb vindo de fora (backup de um amigo, etc.)
+  // merge a .nbb that came from outside (a friend's backup, etc.)
   importBuffer (buf) {
     const { header, update } = decodeNbb(buf)
-    if (header.key && header.key !== this.project.key) throw new Error('Este arquivo é de OUTRO projeto (código diferente).')
+    if (header.key && header.key !== this.project.key) throw new Error(t('err.wrongProject'))
     Y.applyUpdate(this.doc, update, 'import')
     this.saveNow()
   }
@@ -171,7 +168,7 @@ class Workspace extends EventEmitter {
     this.emit('fileMoved')
   }
 
-  // ---------- rede P2P (processo Node separado: netproc.js) ----------
+  // ---------- P2P network (separate Node process: netproc.js) ----------
   _startNet () {
     try {
       this.peerById = new Map()
@@ -222,7 +219,7 @@ class Workspace extends EventEmitter {
     for (const [cid, st] of this.awareness.getStates()) if (st.user && cid !== this.awareness.clientID) out.set(st.user.id, { ...st.user, page: st.page })
     return [...out.values()]
   }
-  // chame depois de mudar nome/cor do perfil
+  // call after changing the profile name/color
   updateProfile () {
     this.doc.transact(() => this.members.set(this.profile.id, { name: this.profile.name, color: this.profile.color }), LOCAL)
     const st = this.awareness.getLocalState()
@@ -241,7 +238,7 @@ class Workspace extends EventEmitter {
     this.awareness.destroy(); this.doc.destroy()
   }
 
-  // ---------- árvore ----------
+  // ---------- tree ----------
   nodeData (id) {
     const m = this.nodes.get(id); if (!m) return null
     return { id, type: m.get('type'), parent: m.get('parent') || null, title: m.get('title') || '', icon: m.get('icon') || '📄', order: m.get('order') || 0, trashed: !!m.get('trashed') }
@@ -264,7 +261,7 @@ class Workspace extends EventEmitter {
       const m = new Y.Map()
       this.nodes.set(id, m)
       m.set('type', type); m.set('parent', parent || null)
-      m.set('title', title ?? ({ folder: 'Nova pasta', page: 'Nova página', board: 'Tarefas' }[type]))
+      m.set('title', title ?? t({ folder: 'node.defFolder', page: 'node.defPage', board: 'node.defBoard' }[type]))
       m.set('icon', icon || defIcon); m.set('order', order)
       if (type === 'page') this.addBlock(id, 0, 'text', '')
     }, LOCAL)
@@ -277,12 +274,12 @@ class Workspace extends EventEmitter {
     while (n && g++ < 100) { if (n.id === ancestor) return true; n = n.parent ? this.nodeData(n.parent) : null }
     return false
   }
-  // pos: 'inside' | 'before' | 'after' relativo ao target
+  // pos: 'inside' | 'before' | 'after' relative to the target
   moveNode (id, targetId, pos) {
     const target = targetId ? this.nodeData(targetId) : null
     if (targetId && (!target || id === targetId || this.isDescendant(targetId, id))) return
     let parent, order
-    if (!targetId) { // soltar no vazio = raiz, no fim
+    if (!targetId) { // dropped on empty space = root, at the end
       parent = null
       const sib = this.children(null).filter(n => n.id !== id)
       order = sib.length ? sib[sib.length - 1].order + 1000 : 1000
@@ -301,7 +298,7 @@ class Workspace extends EventEmitter {
     this.doc.transact(() => { const m = this.nodes.get(id); m.set('parent', parent); m.set('order', order) }, LOCAL)
   }
 
-  // ---------- blocos ----------
+  // ---------- blocks ----------
   blocks (pageId) { return this.doc.getArray('b:' + pageId) }
   addBlock (pageId, index, type = 'text', text = '') {
     const arr = this.blocks(pageId)
@@ -315,7 +312,7 @@ class Workspace extends EventEmitter {
   }
   removeBlock (pageId, index) { this.doc.transact(() => this.blocks(pageId).delete(index, 1), LOCAL) }
 
-  // ---------- tarefas ----------
+  // ---------- tasks ----------
   boardTasks (boardId) {
     const a = []
     this.tasks.forEach((m, id) => { if (m.get('board') === boardId && !m.get('trashed')) a.push(this.taskData(id)) })
@@ -352,7 +349,7 @@ class Workspace extends EventEmitter {
   }
 }
 
-// liga um <textarea> a um Y.Text (diff local -> Yjs, delta remoto -> textarea preservando o cursor)
+// binds a <textarea> to a Y.Text (local diff -> Yjs, remote delta -> textarea keeping the caret)
 function bindTextarea (ta, ytext) {
   const doc = ytext.doc
   ta.value = ytext.toString()

@@ -2,4 +2,4 @@ node_modules/
 dist/
 *.log
 renderer/app.bundle.*
-projetos/
+projects/

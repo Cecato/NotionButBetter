@@ -1,28 +1,31 @@
-// Aba de Configurações. Os controles são GERADOS a partir de CONFIG_FIELDS (src/lib/config.js).
+// Settings tab. The controls are GENERATED from CONFIG_FIELDS (src/lib/config.js).
 import React, { useEffect, useState } from 'react'
 import { clipboard } from 'electron'
 import { A, COLORS, saveSettings, reveal } from '../lib/appdata'
 import { CONFIG_FIELDS, COLOR_TOKENS, DEFAULT_CONFIG, aiPrompt, configFile } from '../lib/config'
-import { useConfig, useForce, useUI } from '../hooks'
+import { useConfig, useForce, useT, useUI } from '../hooks'
 import ProjectFile from './ProjectFile'
+
+const SECTION_ICONS = { 'sec.language': '🌐', 'sec.appearance': '🎨', 'sec.layout': '📐', 'sec.editor': '✏️', 'sec.behavior': '🧭' }
+const ACCENTS = ['#4a9eff', '#7c6cff', '#e5584f', '#f2994a', '#4caf7d', '#e255a1', '#14b8a6', '#8b8b8b']
 
 function Row ({ label, children }) {
   return <div className="srow"><div className="lbl">{label}</div><div className="ctl">{children}</div></div>
 }
 
 function Field ({ f, value, onChange }) {
+  const t = useT()
   switch (f.type) {
-    case 'select': return <select value={value} onChange={e => onChange(e.target.value)}>{f.options.map(o => <option key={o[0]} value={o[0]}>{o[1]}</option>)}</select>
+    case 'select': return <select value={value} onChange={e => onChange(e.target.value)}>{f.options.map(o => <option key={o[0]} value={o[0]}>{o[2] ? o[1] : t(o[1])}</option>)}</select>
     case 'bool': return <button className={'switch' + (value ? ' on' : '')} onClick={() => onChange(!value)} role="switch" aria-checked={value} />
     case 'color': return <input type="color" value={value} onChange={e => onChange(e.target.value)} />
     case 'range': return <><input type="range" min={f.min} max={f.max} step={f.step} value={value} onChange={e => onChange(Number(e.target.value))} /><span className="val">{value}{f.unit}</span></>
-    default: return <input className="field" placeholder={f.placeholder} value={value} onChange={e => onChange(e.target.value)} />
+    default: return <input className="field" placeholder={f.placeholder ? t(f.placeholder) : ''} value={value} onChange={e => onChange(e.target.value)} />
   }
 }
 
-const ACCENTS = ['#4a9eff', '#7c6cff', '#e5584f', '#f2994a', '#4caf7d', '#e255a1', '#14b8a6', '#8b8b8b']
-
 export default function Settings ({ ws, onBack }) {
+  const t = useT()
   const ui = useUI()
   const { config, update, reset } = useConfig()
   const force = useForce()
@@ -36,32 +39,32 @@ export default function Settings ({ ws, onBack }) {
 
   return (
     <div className="settings">
-      {onBack && <button className="back" onClick={onBack}>← Voltar</button>}
-      <h1>⚙️ Configurações</h1>
-      <div className="dim" style={{ marginBottom: 20 }}>Tudo aqui é salvo em <code>config.json</code> e vale na hora. Dá para editar o arquivo à mão (ou pedir para uma IA) — veja “Avançado”.</div>
+      {onBack && <button className="back" onClick={onBack}>{t('set.back')}</button>}
+      <h1>{t('set.title')}</h1>
+      <div className="dim" style={{ marginBottom: 20 }}>{t('set.intro')}</div>
 
       {ws ? <ProjectFile ws={ws} /> : (
         <div className="card">
-          <h3>💾 Pasta dos projetos</h3>
-          <div className="dim small" style={{ marginBottom: 8 }}>Novos projetos são salvos aqui, ao lado do programa (nada para configurar). Dá para mover cada projeto depois, dentro do projeto.</div>
-          <div className="code">{A.docsDir}</div>
-          <button className="btn" onClick={() => reveal(A.docsDir)}>📂 Abrir pasta</button>
+          <h3>{t('set.projectsFolder')}</h3>
+          <div className="dim small" style={{ marginBottom: 8 }}>{t('set.projectsFolderHint')}</div>
+          <div className="code">{A.projectsDir}</div>
+          <button className="btn" onClick={() => reveal(A.projectsDir)}>{t('set.openFolder')}</button>
         </div>
       )}
 
       <div className="card">
-        <h3>👤 Perfil</h3>
-        <Row label="Seu nome"><input className="field" value={profile.name} onChange={e => setProfile({ name: e.target.value })} /></Row>
-        <Row label="Sua cor">
+        <h3>{t('set.profile')}</h3>
+        <Row label={t('set.yourName')}><input className="field" value={profile.name} onChange={e => setProfile({ name: e.target.value })} /></Row>
+        <Row label={t('set.yourColor')}>
           <div className="swatches">{COLORS.map(c => <button key={c} className={c === profile.color ? 'on' : ''} style={{ background: c }} onClick={() => setProfile({ color: c })} />)}</div>
         </Row>
       </div>
 
       {sections.map(sec => (
         <div className="card" key={sec}>
-          <h3>{{ Aparência: '🎨', Layout: '📐', Editor: '✏️', Comportamento: '🧭' }[sec] || '•'} {sec}</h3>
+          <h3>{SECTION_ICONS[sec] || '•'} {t(sec)}</h3>
           {CONFIG_FIELDS.filter(f => f.section === sec).map(f => (
-            <Row key={f.key} label={f.label}>
+            <Row key={f.key} label={t(f.label)}>
               {f.key === 'accentColor' && <div className="swatches">{ACCENTS.map(c => <button key={c} className={c.toLowerCase() === config.accentColor.toLowerCase() ? 'on' : ''} style={{ background: c }} onClick={() => update({ accentColor: c })} />)}</div>}
               <Field f={f} value={config[f.key]} onChange={v => update({ [f.key]: v })} />
             </Row>
@@ -70,38 +73,36 @@ export default function Settings ({ ws, onBack }) {
       ))}
 
       <div className="card">
-        <h3>🧪 Cores do tema ({themeNow === 'dark' ? 'escuro' : 'claro'})</h3>
-        <div className="dim small" style={{ marginBottom: 8 }}>Sobrescreva cores individuais do tema atual. Vazio = padrão.</div>
-        {COLOR_TOKENS.map(t => {
-          const over = (config.colors[themeNow] || {})[t]
-          const cur = over || getComputedStyle(document.documentElement).getPropertyValue('--' + t).trim()
-          const setTok = v => update({ colors: { ...config.colors, [themeNow]: { ...config.colors[themeNow], [t]: v } } })
+        <h3>{t('set.colors', { theme: t(themeNow === 'dark' ? 'set.themeDark' : 'set.themeLight') })}</h3>
+        <div className="dim small" style={{ marginBottom: 8 }}>{t('set.colorsHint')}</div>
+        {COLOR_TOKENS.map(tok => {
+          const over = (config.colors[themeNow] || {})[tok]
+          const cur = over || getComputedStyle(document.documentElement).getPropertyValue('--' + tok).trim()
+          const setTok = v => update({ colors: { ...config.colors, [themeNow]: { ...config.colors[themeNow], [tok]: v } } })
           return (
-            <Row key={t} label={<code>{t}</code>}>
+            <Row key={tok} label={<code>{tok}</code>}>
               <input type="color" value={/^#[0-9a-f]{6}$/i.test(cur) ? cur : '#000000'} onChange={e => setTok(e.target.value)} />
-              {over && <button className="btn small" onClick={() => { const c = { ...config.colors[themeNow] }; delete c[t]; update({ colors: { ...config.colors, [themeNow]: c } }) }}>Padrão</button>}
+              {over && <button className="btn small" onClick={() => { const c = { ...config.colors[themeNow] }; delete c[tok]; update({ colors: { ...config.colors, [themeNow]: c } }) }}>{t('set.default')}</button>}
             </Row>
           )
         })}
       </div>
 
       <div className="card">
-        <h3>🛠️ Avançado (e IA)</h3>
-        <div className="dim small" style={{ marginBottom: 10 }}>
-          O arquivo <code>config.json</code> é recarregado ao vivo. Abra-o num editor — ou cole o prompt abaixo numa IA (Claude, etc.) dizendo o que quer mudar.
-        </div>
+        <h3>{t('set.advanced')}</h3>
+        <div className="dim small" style={{ marginBottom: 10 }}>{t('set.advHint')}</div>
         <div className="code" style={{ fontSize: 12 }}>{configFile()}</div>
         <div className="row" style={{ flexWrap: 'wrap', marginBottom: 14 }}>
-          <button className="btn" onClick={() => reveal(configFile())}>📂 Mostrar config.json</button>
-          <button className="btn primary" onClick={() => { clipboard.writeText(aiPrompt()); ui.toast('Prompt copiado — cole na sua IA') }}>🤖 Copiar prompt para IA</button>
-          <button className="btn danger" onClick={() => { if (confirm('Restaurar todas as configurações para o padrão?')) reset() }}>↺ Restaurar padrões</button>
+          <button className="btn" onClick={() => reveal(configFile())}>{t('set.showConfig')}</button>
+          <button className="btn primary" onClick={() => { clipboard.writeText(aiPrompt()); ui.toast(t('set.aiCopied')) }}>{t('set.aiPrompt')}</button>
+          <button className="btn danger" onClick={() => { if (confirm(t('set.resetConfirm'))) reset() }}>{t('set.reset')}</button>
         </div>
-        <div className="lbl" style={{ fontWeight: 500, marginBottom: 6 }}>CSS personalizado</div>
+        <div className="lbl" style={{ fontWeight: 500, marginBottom: 6 }}>{t('set.customCss')}</div>
         <textarea className="cssbox" spellCheck={false} value={css} placeholder={'.trow { font-size: 15px }\n.btn { border-radius: 10px }'}
           onChange={e => setCss(e.target.value)} onBlur={() => css !== config.customCss && update({ customCss: css })} />
-        <div className="dim small">Aplica ao sair do campo. Classes úteis: .side .trow .tree .page .block .tcard .col .btn .menu .modal</div>
+        <div className="dim small">{t('set.cssHint')}</div>
       </div>
-      <div className="dim small">Padrões de fábrica: veja <code>DEFAULT_CONFIG</code> em src/lib/config.js ({Object.keys(DEFAULT_CONFIG).length} chaves).</div>
+      <div className="dim small">{t('set.factory', { n: Object.keys(DEFAULT_CONFIG).length })}</div>
     </div>
   )
 }

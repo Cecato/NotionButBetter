@@ -1,22 +1,23 @@
-// Editor de páginas em blocos (texto, títulos, lista, tarefa, citação, código) com edição colaborativa.
-// Dados: ws.blocks(pageId) = Y.Array de Y.Map { id, type, checked, text: Y.Text }
+// Block page editor (text, headings, list, to-do, quote, code) with collaborative editing.
+// Data: ws.blocks(pageId) = Y.Array of Y.Map { id, type, checked, text: Y.Text }
 import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { LOCAL } from '../lib/workspace'
-import { useForce, useUI } from '../hooks'
+import { useForce, useT, useUI } from '../hooks'
 import YTextarea from './YTextarea'
 
+// [type, i18n label key]
 export const BLOCK_TYPES = [
-  ['text', '¶ Texto'], ['h1', 'H1 Título grande'], ['h2', 'H2 Título médio'], ['h3', 'H3 Título pequeno'],
-  ['bullet', '• Lista'], ['todo', '☑ Tarefa'], ['quote', '❝ Citação'], ['code', '</> Código']
+  ['text', 'block.text'], ['h1', 'block.h1'], ['h2', 'block.h2'], ['h3', 'block.h3'],
+  ['bullet', 'block.bullet'], ['todo', 'block.todo'], ['quote', 'block.quote'], ['code', 'block.code']
 ]
-// atalhos de markdown: prefixo digitado no início de um bloco "texto" vira o tipo
+// markdown shortcuts: a prefix typed at the start of a "text" block turns it into that type
 const MD = [['### ', 'h3'], ['## ', 'h2'], ['# ', 'h1'], ['- ', 'bullet'], ['* ', 'bullet'], ['[] ', 'todo'], ['> ', 'quote'], ['```', 'code']]
 
 export default function PageEditor ({ ws, pageId }) {
   const arr = useMemo(() => ws.blocks(pageId), [ws, pageId])
   const force = useForce()
   const refs = useRef(new Map()) // blockId -> textarea
-  const pending = useRef(null) // foco a aplicar depois do render
+  const pending = useRef(null) // focus to apply after the next render
   useEffect(() => { arr.observe(force); return () => arr.unobserve(force) }, [arr])
   useEffect(() => { if (!arr.length) ws.addBlock(pageId, 0) }, [arr, arr.length])
   useLayoutEffect(() => {
@@ -64,19 +65,20 @@ function placeCaret (ta, where) {
 
 function Block ({ m, api }) {
   const { ws, arr, pageId } = api
+  const t = useT()
   const ui = useUI()
   const force = useForce()
   useEffect(() => { m.observe(force); return () => m.unobserve(force) }, [m])
   const id = m.get('id'); const type = m.get('type'); const checked = !!m.get('checked'); const ytext = m.get('text')
   const setType = t => ws.doc.transact(() => { m.set('type', t) }, LOCAL)
-  const ph = { text: "Escreva algo, ou '/' para comandos", h1: 'Título 1', h2: 'Título 2', h3: 'Título 3' }[type] || ''
+  const ph = { text: t('block.phText'), h1: t('block.phH1'), h2: t('block.phH2'), h3: t('block.phH3') }[type] || ''
 
   const onInput = e => {
     const ta = e.currentTarget; const v = ta.value
     if (type !== 'text') return
     if (v === '/') {
       const r = ta.getBoundingClientRect()
-      ui.showMenu(r.left, r.bottom + 4, BLOCK_TYPES.map(([tt, l]) => ({ label: l, run: () => { ws.doc.transact(() => { ytext.delete(0, ytext.length) }, LOCAL); ta.value = ''; setType(tt); ta.focus() } })))
+      ui.showMenu(r.left, r.bottom + 4, BLOCK_TYPES.map(([tt, l]) => ({ label: t(l), run: () => { ws.doc.transact(() => { ytext.delete(0, ytext.length) }, LOCAL); ta.value = ''; setType(tt); ta.focus() } })))
       return
     }
     for (const [pre, nt] of MD) {
@@ -117,16 +119,16 @@ function Block ({ m, api }) {
   const handleMenu = e => {
     const i = api.idx(m)
     ui.showMenu(e.clientX, e.clientY, [
-      ...BLOCK_TYPES.map(([t, l]) => ({ label: l, run: () => setType(t) })), '-',
-      { label: '↑ Mover para cima', run: () => api.move(m, -1) },
-      { label: '↓ Mover para baixo', run: () => api.move(m, 1) },
-      { label: '🗑️ Excluir bloco', danger: true, run: () => { ws.removeBlock(pageId, i); if (!arr.length) ws.addBlock(pageId, 0) } }
+      ...BLOCK_TYPES.map(([bt, l]) => ({ label: t(l), run: () => setType(bt) })), '-',
+      { label: t('block.up'), run: () => api.move(m, -1) },
+      { label: t('block.down'), run: () => api.move(m, 1) },
+      { label: t('block.delete'), danger: true, run: () => { ws.removeBlock(pageId, i); if (!arr.length) ws.addBlock(pageId, 0) } }
     ])
   }
 
   return (
     <div className="block" data-type={type} data-checked={checked}>
-      <button className="handle" title="Opções do bloco" onClick={handleMenu}>⋮⋮</button>
+      <button className="handle" title={t('block.options')} onClick={handleMenu}>⋮⋮</button>
       <span className="mark" style={{ display: type === 'bullet' ? '' : 'none' }}>•</span>
       {type === 'todo' && <input type="checkbox" checked={checked} onChange={e => ws.doc.transact(() => m.set('checked', e.target.checked), LOCAL)} />}
       <YTextarea ytext={ytext} placeholder={ph} onInput={onInput} onKeyDown={onKeyDown}

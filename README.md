@@ -6,13 +6,14 @@ Built with Electron, React, [Yjs](https://github.com/yjs/yjs) (CRDT) and [Hypers
 
 ## Features
 
+- **Multi-language UI (i18n)**: English, Português, Español, Français, Deutsch, Italiano, 中文, 日本語 — automatic by system language or chosen in Settings. Adding a language = one JSON file in `src/locales/`.
 - **Settings tab + `config.json`**: dark/light/system theme, accent color, font sizes, density, layout widths, custom color tokens and custom CSS. Everything lives in one JSON file that **reloads live** when saved, so you can edit it by hand or ask an AI (the app has a *Copy prompt for AI* button).
 - **Project templates**: start from *Default*, *Game dev* (Game Design / Art / Code / Audio folders, GDD page…) or *Blank*.
 - **Tree of folders and pages** with emoji icons and names. Nest anything, drag and drop to reorganize, right-click for options.
 - **Block-based pages**: text, headings (H1–H3), bullet lists, to-dos, quotes and code blocks. Markdown shortcuts (`# `, `- `, `[] `, `> `, ` ``` `) and a `/` menu to change block type.
 - **Task manager**: kanban board (To do / In progress / Review / Done) with drag and drop, plus a list view. Tasks have priority, assignee, due date and a collaboratively edited description. Filter by person.
 - **Real-time collaboration** between any number of people, with presence (who is online and which page they are on).
-- **Local-first, one file per project**: everything (folders, pages, tasks) lives in a single `.nbb` file in a `projetos/` folder next to the executable (nothing to configure; falls back to `Documents/NotionButBetter/` if that folder is read-only), saved automatically. Back it up by copying it. You can work offline; changes merge automatically when peers reconnect (no conflicts thanks to CRDTs).
+- **Local-first, one file per project**: everything (folders, pages, tasks) lives in a single `.nbb` file in a `projects/` folder next to the executable (nothing to configure; falls back to `Documents/NotionButBetter/` if that folder is read-only), saved automatically. Back it up by copying it. You can work offline; changes merge automatically when peers reconnect (no conflicts thanks to CRDTs).
 - **File-based sync too**: put the `.nbb` in a Dropbox/Google Drive/Syncthing folder (Settings > Project file > Change location) and changes arriving through the file are merged live. Export a copy, or merge a teammate's `.nbb` into your project at any time.
 - **No hosting**: no backend, no accounts, no database to run.
 
@@ -38,11 +39,10 @@ The app is produced in `dist/win-unpacked/NotionButBetter.exe`. Share the **whol
 ## How to use
 
 1. Open the app and enter your name.
-2. **Create a project**, then click **🔗 Convidar** (Invite) to copy the invite code (`nbb-…`).
-3. Send the code to your teammates. They open the app, paste it under **Entrar no projeto de um amigo** (Join a friend's project) and click join.
-4. Edit together. Create folders/pages with the sidebar buttons, the `+` on each row, or right-click. Click an item's icon to change it. Create a **Tarefas** (Tasks) board for the task manager.
+2. **Create a project**, then click **🔗 Invite** to copy the invite code (`nbb-…`).
+3. Send the code to your teammates. They open the app, paste it under **Join a friend's project** and click Join.
+4. Edit together. Create folders/pages with the sidebar buttons, the `+` on each row, or right-click. Click an item's icon to change it. Create a **Tasks** board for the task manager. Everything (language, theme, project file location) is in **⚙️ Settings**.
 
-Note: the UI is currently in Portuguese.
 
 ## How it works
 

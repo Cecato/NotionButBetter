@@ -1,5 +1,5 @@
-// Estado do app em disco (por instância): perfil do usuário + lista de projetos.
-// Arquivo: <userData>/settings.json   (preferências visuais ficam em config.json — ver config.js)
+// Per-instance app state on disk: user profile + project list.
+// File: <userData>/settings.json   (visual preferences live in config.json — see config.js)
 import { ipcRenderer } from 'electron'
 import fs from 'fs'
 import path from 'path'
@@ -7,12 +7,12 @@ import { uid, wrapNbb } from './workspace'
 
 export const COLORS = ['#ff7a7a', '#ffb86b', '#f6e05e', '#7be0a0', '#6bd6e6', '#7aa7ff', '#c39bff', '#ff8ad8']
 
-// objeto mutável compartilhado: { dataDir, docsDir, settingsFile, settings: { profile, projects } }
-export const A = { dataDir: '', docsDir: '', settingsFile: '', settings: null }
+// shared mutable object: { dataDir, projectsDir, settingsFile, settings: { profile, projects } }
+export const A = { dataDir: '', projectsDir: '', settingsFile: '', settings: null }
 
 export async function initAppData () {
   A.dataDir = await ipcRenderer.invoke('userData')
-  A.docsDir = await pickProjectsDir()
+  A.projectsDir = await pickProjectsDir()
   A.settingsFile = path.join(A.dataDir, 'settings.json')
   let s
   try { s = JSON.parse(fs.readFileSync(A.settingsFile, 'utf8')) } catch { s = {} }
@@ -23,28 +23,28 @@ export async function initAppData () {
   saveSettings()
 }
 
-// Pasta padrão dos projetos: "projetos" ao lado do .exe (nada para configurar, fácil de copiar/backup).
-// Se a pasta do exe não for gravável (ex.: Program Files), cai para Documentos/NotionButBetter.
+// Default projects folder: "projects" next to the .exe (nothing to configure, easy to copy/back up).
+// If the exe folder is not writable (e.g. Program Files), falls back to Documents/NotionButBetter.
 async function pickProjectsDir () {
   const tryDir = d => { try { fs.mkdirSync(d, { recursive: true }); const t = path.join(d, '.write-test'); fs.writeFileSync(t, ''); fs.unlinkSync(t); return d } catch { return null } }
-  return tryDir(path.join(await ipcRenderer.invoke('appDir'), 'projetos')) || tryDir(path.join(await ipcRenderer.invoke('documents'), 'NotionButBetter')) || path.join(A.dataDir, 'projetos')
+  return tryDir(path.join(await ipcRenderer.invoke('appDir'), 'projects')) || tryDir(path.join(await ipcRenderer.invoke('documents'), 'NotionButBetter')) || path.join(A.dataDir, 'projects')
 }
 
 export function saveSettings () { fs.writeFileSync(A.settingsFile, JSON.stringify(A.settings, null, 2)) }
 
 export function ensureFileName (p) {
-  const safe = (p.name || 'projeto').replace(/[^\w\- ]+/g, '').trim().slice(0, 40) || 'projeto'
-  p.file = path.join(A.docsDir, `${safe}-${p.id.slice(0, 4)}.nbb`)
+  const safe = (p.name || 'project').replace(/[^\p{L}\p{N}\- _]+/gu, '').trim().slice(0, 40) || 'project'
+  p.file = path.join(A.projectsDir, `${safe}-${p.id.slice(0, 4)}.nbb`)
 }
 
-// cada projeto = 1 arquivo .nbb com TODO o conteúdo (backup / sync por pasta)
+// each project = ONE .nbb file with ALL its content (backup / folder sync)
 export function ensureFile (p) {
   if (p.file) return
   ensureFileName(p)
-  const legacy = path.join(A.dataDir, 'projects', p.id + '.ydoc') // versão 1.0.0
+  const legacy = path.join(A.dataDir, 'projects', p.id + '.ydoc') // v1.0.0 format
   try {
     if (fs.existsSync(legacy) && !fs.existsSync(p.file)) {
-      fs.mkdirSync(A.docsDir, { recursive: true })
+      fs.mkdirSync(A.projectsDir, { recursive: true })
       fs.writeFileSync(p.file, wrapNbb(p.name, p.key, fs.readFileSync(legacy)))
     }
   } catch (e) { console.error('migrate', e) }
@@ -53,4 +53,4 @@ export function ensureFile (p) {
 export const reveal = file => ipcRenderer.invoke('reveal', file)
 export const openDialog = opts => ipcRenderer.invoke('openDialog', opts)
 export const saveDialog = opts => ipcRenderer.invoke('saveDialog', opts)
-export const NBB_FILTER = [{ name: 'Projeto NotionButBetter', extensions: ['nbb'] }]
+export const NBB_FILTER = [{ name: 'NotionButBetter project', extensions: ['nbb'] }]

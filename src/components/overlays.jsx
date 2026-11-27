@@ -1,8 +1,9 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { t } from '../lib/i18n'
 
 export const EMOJIS = '📁 📂 📄 📝 📜 📚 📌 🎮 🕹️ 👾 🎯 🏆 ⚔️ 🛡️ 🏹 🧙 🐉 👹 💀 🚀 🌍 🗺️ 🏰 🌲 🎨 🖌️ 🖼️ 🎬 🎞️ 🎭 🔊 🎵 🎧 🎹 💻 ⚙️ 🧩 🔧 🛠️ 🐛 🔬 🧪 💡 ⭐ 🔥 ❤️ ✅ ❌ ⚠️ 📅 ⏱️ 💰 📈 📊 🧠 💬 🔒 🔗 📦 🧱 🧮 🎲'.split(' ')
 
-// Menu flutuante. items: { label, run, danger } | '-'. `extra` = conteúdo React acima dos itens.
+// Floating menu. items: { label, run, danger } | '-'. `extra` = React content above the items.
 export function Menu ({ x, y, items, extra, onClose }) {
   const ref = useRef()
   const [pos, setPos] = useState({ left: x, top: y })
@@ -30,7 +31,7 @@ export function IconPickerContent ({ onPick }) {
   const [custom, setCustom] = useState('')
   return (
     <div>
-      <input className="field" autoFocus placeholder="Colar emoji…" style={{ margin: 4, width: 'calc(100% - 8px)' }} value={custom}
+      <input className="field" autoFocus placeholder={t('emoji.paste')} style={{ margin: 4, width: 'calc(100% - 8px)' }} value={custom}
         onChange={e => setCustom(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && custom.trim()) onPick(custom.trim().slice(0, 4)) }} />
       <div className="emojis">{EMOJIS.map(e => <button key={e} onClick={() => onPick(e)}>{e}</button>)}</div>
     </div>

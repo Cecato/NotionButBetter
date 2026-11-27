@@ -88,7 +88,7 @@ select option { background: var(--bg2); }
 .phead input { flex: 1; font-size: 36px; font-weight: 700; min-width: 0; }
 .phead input::placeholder { color: var(--ph); }
 
-/* BLOCOS */
+/* BLOCKS */
 .block { display: flex; align-items: flex-start; gap: 2px; position: relative; padding: 1px 0; }
 .block .handle { opacity: 0; width: 22px; height: 26px; color: var(--dim); flex: none; border-radius: 4px; }
 .block:hover .handle, .block:focus-within .handle { opacity: 1; }
@@ -107,7 +107,7 @@ select option { background: var(--bg2); }
 .block textarea:focus::placeholder, .block:only-child textarea::placeholder { color: var(--ph); }
 .pad { height: 160px; cursor: text; }
 
-/* PASTA */
+/* FOLDER */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin-top: 12px; }
 .gcard { background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; padding: 14px; cursor: pointer; display: flex; gap: 10px; align-items: center; }
 .gcard:hover { background: var(--hover); }
@@ -115,7 +115,7 @@ select option { background: var(--bg2); }
 .gcard .gt { font-weight: 600; }
 .gcard .gs { font-size: 12px; color: var(--dim); }
 
-/* TAREFAS */
+/* TASKS */
 .bar { display: flex; gap: 8px; align-items: center; margin-bottom: 16px; flex-wrap: wrap; }
 .seg { display: flex; background: var(--bg3); border-radius: 6px; overflow: hidden; }
 .seg button { padding: 6px 12px; } .seg button.on { background: var(--accent); color: #fff; }
@@ -170,13 +170,13 @@ table.list .tl { cursor: pointer; }
 .pdot { width: 8px; height: 8px; border-radius: 50%; background: #666; flex: none; margin-left: auto; }
 .pdot.on { background: #4caf7d; }
 
-/* ---- densidade ---- */
+/* ---- density ---- */
 [data-density=compact] .trow { padding-top: 1px; padding-bottom: 1px; }
 [data-density=compact] .tcard { padding: 7px 9px; margin-bottom: 5px; }
 [data-density=compact] .block { padding: 0; }
 [data-density=compact] .card { padding: 12px; }
 
-/* ---- tema claro: ajustes pontuais ---- */
+/* ---- light theme: specific tweaks ---- */
 :root[data-theme=light] .chip.high { background: #fde0de; color: #a12a22; }
 :root[data-theme=light] .chip.mid { background: #fdf0c9; color: #7a5a00; }
 :root[data-theme=light] .chip.low { background: #d8f2e2; color: #1d6b3d; }
@@ -185,7 +185,7 @@ table.list .tl { cursor: pointer; }
 :root[data-theme=light] ::-webkit-scrollbar-thumb { border-color: var(--bg); }
 :root[data-theme=light] .av { color: #222; }
 
-/* ---- Configurações ---- */
+/* ---- Settings ---- */
 .settings { max-width: 760px; margin: 0 auto; padding: 40px 32px 120px; }
 .settings h1 { margin: 0 0 4px; font-size: 28px; }
 .settings .card h3 { display: flex; align-items: center; gap: 8px; }

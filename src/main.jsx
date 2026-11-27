@@ -4,9 +4,12 @@ import './styles.css'
 import { initAppData } from './lib/appdata'
 import { loadConfig } from './lib/config'
 import App from './App'
+import { setLanguage } from './lib/i18n'
 
 async function boot () {
   await initAppData()
-  createRoot(document.getElementById('app')).render(<App initialConfig={loadConfig()} />)
+  const config = loadConfig()
+  setLanguage(config.language)
+  createRoot(document.getElementById('app')).render(<App initialConfig={config} />)
 }
 boot()

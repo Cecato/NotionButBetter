@@ -1,4 +1,5 @@
-// Processo Node separado: faz a rede P2P (Hyperswarm). Fica fora do renderer para não travar a UI.
+// Separate Node process that runs the P2P network (Hyperswarm). It lives outside the renderer
+// because Hyperswarm freezes the renderer's main thread when a peer connects.
 const Hyperswarm = require('hyperswarm')
 const crypto = require('crypto')
 

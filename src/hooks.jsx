@@ -1,13 +1,14 @@
-// Contextos e hooks compartilhados: Config (config.json ao vivo), UI (menus, modais, toast) e assinaturas Yjs.
+// Shared contexts and hooks: Config (live config.json), UI (menus, modals, toast), i18n and Yjs subscriptions.
 import React, { createContext, useCallback, useContext, useEffect, useReducer, useRef, useState } from 'react'
 import fs from 'fs'
 import { applyConfig, configFile, loadConfig, parseConfigText, writeConfig, DEFAULT_CONFIG } from './lib/config'
 import { Menu, Modal } from './components/overlays'
+import { setLanguage, t } from './lib/i18n'
 
-// ---------- re-render quando algo do Yjs / Workspace muda ----------
+// ---------- re-render when something in Yjs / the Workspace changes ----------
 export function useForce () { return useReducer(x => x + 1, 0)[1] }
 
-// rerender (com pequeno debounce) quando o Workspace emitir um dos eventos
+// re-render (small debounce) when the Workspace emits one of the events
 export function useWsEvent (ws, events) {
   const force = useForce()
   useEffect(() => {
@@ -18,7 +19,7 @@ export function useWsEvent (ws, events) {
   }, [ws])
 }
 
-// rerender imediato quando um tipo Yjs (Map/Array/Text) muda em profundidade
+// re-render when a Yjs type (Map/Array/Text) changes (deep)
 export function useYDeep (type, immediate = false) {
   const force = useForce()
   useEffect(() => {
@@ -36,6 +37,7 @@ export const useConfig = () => useContext(ConfigCtx)
 
 export function ConfigProvider ({ initial, children }) {
   const [config, setConfig] = useState(initial)
+  setLanguage(config.language) // idempotent; must run before children render
   const lastText = useRef('')
   useEffect(() => { applyConfig(config) }, [config])
   useEffect(() => {
@@ -45,7 +47,7 @@ export function ConfigProvider ({ initial, children }) {
     return () => mq.removeEventListener('change', f)
   }, [config])
 
-  // recarrega ao vivo se o arquivo mudar por fora
+  // live reload when the file changes on disk
   useEffect(() => {
     let timer
     let watcher
@@ -55,7 +57,7 @@ export function ConfigProvider ({ initial, children }) {
         if (text === lastText.current) return
         lastText.current = text
         setConfig(parseConfigText(text))
-      } catch { /* JSON incompleto durante a edição: ignora */ }
+      } catch { /* half-written JSON while editing: ignore */ }
     }
     try {
       lastText.current = fs.readFileSync(configFile(), 'utf8')
@@ -76,6 +78,9 @@ export function ConfigProvider ({ initial, children }) {
   const reset = useCallback(() => { const c = JSON.parse(JSON.stringify(DEFAULT_CONFIG)); lastText.current = writeConfig(c); setConfig(c) }, [])
   return <ConfigCtx.Provider value={{ config, update, reset, reload: () => { lastText.current = ''; setConfig(loadConfig()) } }}>{children}</ConfigCtx.Provider>
 }
+
+// ---------- i18n: components that call useT() re-render when the language changes ----------
+export function useT () { useConfig(); return t }
 
 // ---------- UI: menu, modal, toast ----------
 const UICtx = createContext(null)

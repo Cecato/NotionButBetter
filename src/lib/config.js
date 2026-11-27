@@ -1,53 +1,59 @@
-// CONFIGURAÇÕES DO USUÁRIO  (fácil de editar por humanos E por IA)
+// USER SETTINGS  (easy to edit by humans AND by AI)
 // ---------------------------------------------------------------------------
-// Arquivo em disco:  <userData>/config.json   (abra pelo botão em Configurações > Avançado)
-// - É recarregado AO VIVO quando salvo por fora (editor de texto, Claude, etc.).
-// - Chaves ausentes usam o padrão de DEFAULT_CONFIG. Valores inválidos são ignorados.
-// - Para ADICIONAR uma nova configuração: 1) coloque em DEFAULT_CONFIG, 2) descreva em CONFIG_FIELDS
-//   (a tela de Configurações é gerada daí), 3) aplique em applyConfig() ou leia com useConfig().
+// File on disk:  <userData>/config.json   (open it from Settings > Advanced)
+// - It is reloaded LIVE when saved from outside (text editor, Claude, etc.).
+// - Missing keys use the value from DEFAULT_CONFIG. Invalid values are ignored.
+// - To ADD a new setting: 1) put it in DEFAULT_CONFIG, 2) describe it in CONFIG_FIELDS
+//   (the Settings screen is generated from there), 3) apply it in applyConfig() or read it with useConfig().
+//   Labels are i18n keys: add them to every file in src/locales/.
 import fs from 'fs'
 import path from 'path'
 import { A } from './appdata'
+import { LANGUAGES } from './i18n'
 
 export const DEFAULT_CONFIG = {
+  language: 'auto', // 'auto' (system language) | 'en' | 'pt' | 'es' | 'fr' | 'de' | 'it' | 'zh' | 'ja'
   theme: 'dark', // 'dark' | 'light' | 'system'
   accentColor: '#4a9eff',
-  fontSize: 14, // px, interface em geral
-  fontFamily: '', // vazio = Segoe UI. Ex: "Inter, sans-serif"
+  fontSize: 14, // px, general interface
+  fontFamily: '', // empty = Segoe UI. e.g. "Inter, sans-serif"
   density: 'comfortable', // 'comfortable' | 'compact'
   sidebarWidth: 280, // px
-  pageWidth: 820, // px, largura máxima do texto das páginas
-  editorFontSize: 16, // px, texto dos blocos
+  pageWidth: 820, // px, max width of page text
+  editorFontSize: 16, // px, block text
   showPeopleSection: true,
   confirmDelete: true,
   defaultTemplate: 'default', // 'default' | 'gamedev' | 'blank'
   defaultBoardView: 'kanban', // 'kanban' | 'list'
-  // Sobrescreve cores do tema. Chaves: bg bg2 bg3 hover hover2 line text dim sel danger
+  // Overrides theme colors. Keys: bg bg2 bg3 hover hover2 line text dim sel danger
   colors: { dark: {}, light: {} },
-  // CSS livre aplicado por último. Ex: ".trow { font-size: 15px }"
+  // Free CSS applied last. e.g. ".trow { font-size: 15px }"
   customCss: ''
 }
 
-// Descrição de cada campo: gera a tela de Configurações e o "prompt para IA".
+// Field descriptions: they generate the Settings screen and the "AI prompt".
+// section/label/option labels are i18n keys. An option is [value, labelKey, isRawText?].
 export const CONFIG_FIELDS = [
-  { section: 'Aparência', key: 'theme', label: 'Tema', type: 'select', options: [['dark', 'Escuro'], ['light', 'Claro'], ['system', 'Seguir o sistema']] },
-  { section: 'Aparência', key: 'accentColor', label: 'Cor de destaque', type: 'color' },
-  { section: 'Aparência', key: 'fontSize', label: 'Tamanho da fonte da interface', type: 'range', min: 11, max: 20, step: 1, unit: 'px' },
-  { section: 'Aparência', key: 'fontFamily', label: 'Fonte (família CSS)', type: 'text', placeholder: 'Segoe UI (padrão)' },
-  { section: 'Aparência', key: 'density', label: 'Densidade', type: 'select', options: [['comfortable', 'Confortável'], ['compact', 'Compacta']] },
-  { section: 'Layout', key: 'sidebarWidth', label: 'Largura da barra lateral', type: 'range', min: 200, max: 460, step: 10, unit: 'px' },
-  { section: 'Layout', key: 'pageWidth', label: 'Largura do texto das páginas', type: 'range', min: 560, max: 1400, step: 20, unit: 'px' },
-  { section: 'Layout', key: 'showPeopleSection', label: 'Mostrar seção "Pessoas" na barra lateral', type: 'bool' },
-  { section: 'Editor', key: 'editorFontSize', label: 'Tamanho da fonte do editor', type: 'range', min: 12, max: 24, step: 1, unit: 'px' },
-  { section: 'Comportamento', key: 'confirmDelete', label: 'Confirmar antes de excluir', type: 'bool' },
-  { section: 'Comportamento', key: 'defaultTemplate', label: 'Modelo padrão de novos projetos', type: 'select', options: [['default', 'Padrão'], ['gamedev', 'Game dev'], ['blank', 'Em branco']] },
-  { section: 'Comportamento', key: 'defaultBoardView', label: 'Visão padrão do quadro de tarefas', type: 'select', options: [['kanban', 'Quadro'], ['list', 'Lista']] }
+  { section: 'sec.language', key: 'language', label: 'cfg.language', type: 'select', options: [['auto', 'opt.auto'], ...LANGUAGES.map(l => [l[0], l[1], true])] },
+  { section: 'sec.appearance', key: 'theme', label: 'cfg.theme', type: 'select', options: [['dark', 'opt.dark'], ['light', 'opt.light'], ['system', 'opt.system']] },
+  { section: 'sec.appearance', key: 'accentColor', label: 'cfg.accentColor', type: 'color' },
+  { section: 'sec.appearance', key: 'fontSize', label: 'cfg.fontSize', type: 'range', min: 11, max: 20, step: 1, unit: 'px' },
+  { section: 'sec.appearance', key: 'fontFamily', label: 'cfg.fontFamily', type: 'text', placeholder: 'cfg.fontFamilyPh' },
+  { section: 'sec.appearance', key: 'density', label: 'cfg.density', type: 'select', options: [['comfortable', 'opt.comfortable'], ['compact', 'opt.compact']] },
+  { section: 'sec.layout', key: 'sidebarWidth', label: 'cfg.sidebarWidth', type: 'range', min: 200, max: 460, step: 10, unit: 'px' },
+  { section: 'sec.layout', key: 'pageWidth', label: 'cfg.pageWidth', type: 'range', min: 560, max: 1400, step: 20, unit: 'px' },
+  { section: 'sec.layout', key: 'showPeopleSection', label: 'cfg.showPeopleSection', type: 'bool' },
+  { section: 'sec.editor', key: 'editorFontSize', label: 'cfg.editorFontSize', type: 'range', min: 12, max: 24, step: 1, unit: 'px' },
+  { section: 'sec.behavior', key: 'confirmDelete', label: 'cfg.confirmDelete', type: 'bool' },
+  { section: 'sec.behavior', key: 'defaultTemplate', label: 'cfg.defaultTemplate', type: 'select', options: [['default', 'tpl.default'], ['gamedev', 'tpl.gamedev'], ['blank', 'tpl.blank']] },
+  { section: 'sec.behavior', key: 'defaultBoardView', label: 'cfg.defaultBoardView', type: 'select', options: [['kanban', 'opt.kanban'], ['list', 'opt.list']] }
 ]
 
 export const COLOR_TOKENS = ['bg', 'bg2', 'bg3', 'hover', 'hover2', 'line', 'text', 'dim', 'sel', 'danger']
 
 export const configFile = () => path.join(A.dataDir, 'config.json')
 
+// validates a raw object against DEFAULT_CONFIG / CONFIG_FIELDS; always returns a complete, valid config
 function sanitize (raw) {
   const out = JSON.parse(JSON.stringify(DEFAULT_CONFIG))
   if (!raw || typeof raw !== 'object') return out
@@ -69,12 +75,12 @@ export function loadConfig () {
   let raw = null
   try { raw = JSON.parse(fs.readFileSync(configFile(), 'utf8')) } catch {}
   const cfg = sanitize(raw)
-  if (!raw) writeConfig(cfg) // cria o arquivo na primeira vez, para ser descobrível
+  if (!raw) writeConfig(cfg) // create the file on first run so it is discoverable
   return cfg
 }
 
 export function writeConfig (cfg) {
-  const body = { _readme: 'Edite à vontade; o app recarrega ao salvar. Veja src/lib/config.js (DEFAULT_CONFIG / CONFIG_FIELDS) e CLAUDE.md.', ...cfg }
+  const body = { _readme: 'Edit freely; the app reloads on save. See src/lib/config.js (DEFAULT_CONFIG / CONFIG_FIELDS) and CLAUDE.md.', ...cfg }
   const text = JSON.stringify(body, null, 2)
   fs.writeFileSync(configFile(), text)
   return text
@@ -90,8 +96,8 @@ export function applyConfig (cfg) {
   root.dataset.density = cfg.density
   const s = root.style
   lastKeys.forEach(k => s.removeProperty(k))
-  const set = (k, v) => { s.setProperty(k, v); lastKeys.push(k) }
   lastKeys = []
+  const set = (k, v) => { s.setProperty(k, v); lastKeys.push(k) }
   set('--accent', cfg.accentColor)
   set('--font-size', cfg.fontSize + 'px')
   set('--editor-fs', cfg.editorFontSize + 'px')
@@ -104,18 +110,18 @@ export function applyConfig (cfg) {
   st.textContent = cfg.customCss || ''
 }
 
-// texto pronto para colar numa IA (Claude etc.)
+// Text ready to paste into an AI (Claude, etc.). Intentionally English-only.
 export function aiPrompt () {
-  const lines = CONFIG_FIELDS.map(f => `- ${f.key}: ${f.label}${f.options ? ' [' + f.options.map(o => o[0]).join(' | ') + ']' : ''}${f.type === 'range' ? ` (${f.min}–${f.max}${f.unit || ''})` : ''}`)
-  return `Quero customizar o NotionButBetter. Edite este arquivo JSON (o app recarrega ao salvar):
+  const lines = CONFIG_FIELDS.map(f => `- ${f.key}${f.options ? ': ' + f.options.map(o => o[0]).join(' | ') : f.type === 'range' ? `: number ${f.min}-${f.max}` : f.type === 'bool' ? ': true | false' : f.type === 'color' ? ': "#rrggbb"' : ': string'}`)
+  return `I want to customize NotionButBetter. Edit this JSON file (the app reloads it live when saved):
 ${configFile()}
 
-Chaves disponíveis:
+Available keys:
 ${lines.join('\n')}
-- colors.dark / colors.light: sobrescreve cores. Tokens: ${COLOR_TOKENS.join(', ')} (valores CSS, ex "#101820")
-- customCss: CSS livre aplicado por último (classes úteis: .side .trow .tree .page .block .tcard .col .btn .menu .modal)
+- colors.dark / colors.light: override theme colors. Tokens: ${COLOR_TOKENS.join(', ')} (CSS values, e.g. "#101820")
+- customCss: free CSS applied last (useful classes: .side .trow .tree .page .block .tcard .col .btn .menu .modal)
 
-Mantenha o JSON válido e não remova a chave "_readme". O código-fonte está documentado em CLAUDE.md.
+Keep the JSON valid and do not remove the "_readme" key. The source code is documented in CLAUDE.md.
 
-O que eu quero mudar: `
+What I want to change: `
 }

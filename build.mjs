@@ -1,6 +1,6 @@
-// Empacota src/ (React) em renderer/app.bundle.js + app.bundle.css.
-// O renderer roda com nodeIntegration, então módulos do Node/Electron ficam como `require` em tempo de execução.
-// Uso: node build.mjs [--watch]
+// Bundles src/ (React) into renderer/app.bundle.js + app.bundle.css.
+// The renderer runs with nodeIntegration, so Node/Electron modules stay as runtime `require` calls.
+// Usage: node build.mjs [--watch]
 import * as esbuild from 'esbuild'
 
 const options = {
@@ -21,7 +21,7 @@ const options = {
 if (process.argv.includes('--watch')) {
   const ctx = await esbuild.context(options)
   await ctx.watch()
-  console.log('watching src/ … (Ctrl+R na janela do app recarrega)')
+  console.log('watching src/ … (Ctrl+R in the app window reloads)')
 } else {
   await esbuild.build(options)
 }

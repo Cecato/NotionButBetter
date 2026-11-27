@@ -1,14 +1,15 @@
-// Gerenciador de tarefas: quadro kanban + lista. Dados: ws.tasks (Y.Map de Y.Map), ws.members.
+// Task manager: kanban board + list. Data: ws.tasks (Y.Map of Y.Map), ws.members.
 import React, { useEffect, useState } from 'react'
 import { STATUSES, PRIORITIES } from '../lib/workspace'
 import { A } from '../lib/appdata'
-import { useConfig, useUI, useWsEvent, useYDeep } from '../hooks'
+import { useConfig, useT, useUI, useWsEvent, useYDeep } from '../hooks'
 import { Avatar } from './overlays'
 import YTextarea from './YTextarea'
 
 const today = () => new Date().toISOString().slice(0, 10)
 
 export default function Board ({ ws, boardId }) {
+  const t = useT()
   const ui = useUI()
   const { config } = useConfig()
   useYDeep(ws.tasks)
@@ -29,12 +30,12 @@ export default function Board ({ ws, boardId }) {
     <div>
       <div className="bar">
         <div className="seg">
-          <button className={view === 'kanban' ? 'on' : ''} onClick={() => setV('kanban')}>▦ Quadro</button>
-          <button className={view === 'list' ? 'on' : ''} onClick={() => setV('list')}>☰ Lista</button>
+          <button className={view === 'kanban' ? 'on' : ''} onClick={() => setV('kanban')}>{t('board.kanban')}</button>
+          <button className={view === 'list' ? 'on' : ''} onClick={() => setV('list')}>{t('board.list')}</button>
         </div>
-        <span className="dim">Responsável:</span>
+        <span className="dim">{t('board.assignee')}</span>
         <select value={filter} onChange={e => setFilter(e.target.value)}>
-          <option value="all">Todos</option><option value="me">Minhas tarefas</option>
+          <option value="all">{t('board.all')}</option><option value="me">{t('board.mine')}</option>
           {members.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
         </select>
       </div>
@@ -43,14 +44,18 @@ export default function Board ({ ws, boardId }) {
   )
 }
 
-function DueChip ({ t }) {
-  if (!t.due) return null
-  const late = t.status !== 'done' && t.due < today()
-  return <span className={'chip' + (late ? ' late' : '')}>📅 {t.due.split('-').reverse().slice(0, 2).join('/')}</span>
+function DueChip ({ task }) {
+  if (!task.due) return null
+  const late = task.status !== 'done' && task.due < today()
+  return <span className={'chip' + (late ? ' late' : '')}>📅 {task.due.split('-').reverse().slice(0, 2).join('/')}</span>
 }
-const PrioChip = ({ t }) => <span className={'chip ' + t.priority}>{PRIORITIES.find(p => p.id === t.priority).label}</span>
+function PrioChip ({ task }) {
+  const t = useT()
+  return <span className={'chip ' + task.priority}>{t(PRIORITIES.find(p => p.id === task.priority).key)}</span>
+}
 
 function Kanban ({ ws, boardId, tasks, mem, open }) {
+  const t = useT()
   const [over, setOver] = useState(null)
   const [dragging, setDragging] = useState(null)
   const [adding, setAdding] = useState(null) // status id
@@ -60,7 +65,7 @@ function Kanban ({ ws, boardId, tasks, mem, open }) {
   return (
     <div className="kanban">
       {STATUSES.map(st => {
-        const col = tasks.filter(t => t.status === st.id)
+        const col = tasks.filter(x => x.status === st.id)
         return (
           <div key={st.id} className={'col' + (over === st.id ? ' over' : '')}
             onDragOver={e => { e.preventDefault(); setOver(st.id) }}
@@ -72,24 +77,24 @@ function Kanban ({ ws, boardId, tasks, mem, open }) {
               for (const c of e.currentTarget.querySelectorAll('.tcard')) { const r = c.getBoundingClientRect(); if (e.clientY < r.top + r.height / 2 && c.dataset.id !== id) { before = c.dataset.id; break } }
               ws.moveTask(id, st.id, before)
             }}>
-            <h4><span className="pill" style={{ background: st.color }} /><span>{st.label}</span><span className="cnt">{col.length}</span></h4>
+            <h4><span className="pill" style={{ background: st.color }} /><span>{t(st.key)}</span><span className="cnt">{col.length}</span></h4>
             <div>
-              {col.map(t => {
-                const a = mem(t.assignee)
+              {col.map(task => {
+                const a = mem(task.assignee)
                 return (
-                  <div key={t.id} className={'tcard' + (dragging === t.id ? ' dragging' : '')} draggable data-id={t.id} onClick={() => open(t.id)}
-                    onDragStart={e => { e.dataTransfer.setData('text/plain', t.id); setDragging(t.id) }} onDragEnd={() => setDragging(null)}>
-                    <div className="tt">{t.title || 'Sem título'}</div>
-                    <div className="tmeta"><PrioChip t={t} /><DueChip t={t} />{a && <Avatar user={a} size={20} />}</div>
+                  <div key={task.id} className={'tcard' + (dragging === task.id ? ' dragging' : '')} draggable data-id={task.id} onClick={() => open(task.id)}
+                    onDragStart={e => { e.dataTransfer.setData('text/plain', task.id); setDragging(task.id) }} onDragEnd={() => setDragging(null)}>
+                    <div className="tt">{task.title || t('common.untitled')}</div>
+                    <div className="tmeta"><PrioChip task={task} /><DueChip task={task} />{a && <Avatar user={a} size={20} />}</div>
                   </div>
                 )
               })}
             </div>
             {adding === st.id
-              ? <input className="newt" autoFocus placeholder="Título e Enter…" value={title} onChange={e => setTitle(e.target.value)}
+              ? <input className="newt" autoFocus placeholder={t('board.newTaskPh')} value={title} onChange={e => setTitle(e.target.value)}
                   onKeyDown={e => { if (e.key === 'Enter') commit(st.id); else if (e.key === 'Escape') { setAdding(null); setTitle('') } }}
                   onBlur={() => { setAdding(null); setTitle('') }} />
-              : <button className="addt" onClick={() => { setAdding(st.id); setTitle('') }}>+ Nova tarefa</button>}
+              : <button className="addt" onClick={() => { setAdding(st.id); setTitle('') }}>{t('board.newTask')}</button>}
           </div>
         )
       })}
@@ -98,31 +103,33 @@ function Kanban ({ ws, boardId, tasks, mem, open }) {
 }
 
 function List ({ ws, boardId, tasks, members, open }) {
+  const t = useT()
   const [title, setTitle] = useState('')
   const sorted = tasks.slice().sort((a, b) => STATUSES.findIndex(s => s.id === a.status) - STATUSES.findIndex(s => s.id === b.status) || a.order - b.order)
   return (
     <div>
       <table className="list">
-        <thead><tr>{['Tarefa', 'Status', 'Prioridade', 'Responsável', 'Prazo'].map(h => <th key={h}>{h}</th>)}</tr></thead>
+        <thead><tr>{['board.colTask', 'board.colStatus', 'board.colPriority', 'board.colAssignee', 'board.colDue'].map(h => <th key={h}>{t(h)}</th>)}</tr></thead>
         <tbody>
-          {sorted.map(t => (
-            <tr key={t.id}>
-              <td className="tl" onClick={() => open(t.id)}>{t.title || 'Sem título'}</td>
-              <td><select value={t.status} onChange={e => ws.moveTask(t.id, e.target.value)}>{STATUSES.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}</select></td>
-              <td><select value={t.priority} onChange={e => ws.setTask(t.id, 'priority', e.target.value)}>{PRIORITIES.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}</select></td>
-              <td><select value={t.assignee} onChange={e => ws.setTask(t.id, 'assignee', e.target.value)}><option value="">—</option>{members.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select></td>
-              <td><input type="date" value={t.due} onChange={e => ws.setTask(t.id, 'due', e.target.value)} /></td>
+          {sorted.map(task => (
+            <tr key={task.id}>
+              <td className="tl" onClick={() => open(task.id)}>{task.title || t('common.untitled')}</td>
+              <td><select value={task.status} onChange={e => ws.moveTask(task.id, e.target.value)}>{STATUSES.map(s => <option key={s.id} value={s.id}>{t(s.key)}</option>)}</select></td>
+              <td><select value={task.priority} onChange={e => ws.setTask(task.id, 'priority', e.target.value)}>{PRIORITIES.map(s => <option key={s.id} value={s.id}>{t(s.key)}</option>)}</select></td>
+              <td><select value={task.assignee} onChange={e => ws.setTask(task.id, 'assignee', e.target.value)}><option value="">—</option>{members.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select></td>
+              <td><input type="date" value={task.due} onChange={e => ws.setTask(task.id, 'due', e.target.value)} /></td>
             </tr>
           ))}
         </tbody>
       </table>
-      <input className="field" style={{ marginTop: 12, maxWidth: 420 }} placeholder="+ Nova tarefa (Enter)" value={title} onChange={e => setTitle(e.target.value)}
+      <input className="field" style={{ marginTop: 12, maxWidth: 420 }} placeholder={t('board.newTaskList')} value={title} onChange={e => setTitle(e.target.value)}
         onKeyDown={e => { if (e.key === 'Enter' && title.trim()) { ws.addTask(boardId, 'todo', title.trim()); setTitle('') } }} />
     </div>
   )
 }
 
 function TaskModal ({ ws, id, close }) {
+  const tr = useT()
   useYDeep(ws.tasks.get(id))
   const m = ws.tasks.get(id)
   const t = m && !m.get('trashed') ? ws.taskData(id) : null
@@ -131,22 +138,22 @@ function TaskModal ({ ws, id, close }) {
   if (!t) return null
   const members = []; ws.members.forEach((v, k) => members.push([k, v.name]))
   return <>
-    <input className="tin" autoFocus placeholder="Título da tarefa" value={title} onChange={e => { setTitle(e.target.value); ws.setTask(id, 'title', e.target.value) }} />
+    <input className="tin" autoFocus placeholder={tr('task.titlePh')} value={title} onChange={e => { setTitle(e.target.value); ws.setTask(id, 'title', e.target.value) }} />
     <div className="props">
-      <label>Status</label>
-      <select value={t.status} onChange={e => ws.setTask(id, 'status', e.target.value)}>{STATUSES.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}</select>
-      <label>Prioridade</label>
-      <select value={t.priority} onChange={e => ws.setTask(id, 'priority', e.target.value)}>{PRIORITIES.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}</select>
-      <label>Responsável</label>
-      <select value={t.assignee} onChange={e => ws.setTask(id, 'assignee', e.target.value)}><option value="">— ninguém —</option>{members.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>
-      <label>Prazo</label>
+      <label>{tr('board.colStatus')}</label>
+      <select value={t.status} onChange={e => ws.setTask(id, 'status', e.target.value)}>{STATUSES.map(s => <option key={s.id} value={s.id}>{tr(s.key)}</option>)}</select>
+      <label>{tr('board.colPriority')}</label>
+      <select value={t.priority} onChange={e => ws.setTask(id, 'priority', e.target.value)}>{PRIORITIES.map(s => <option key={s.id} value={s.id}>{tr(s.key)}</option>)}</select>
+      <label>{tr('board.colAssignee')}</label>
+      <select value={t.assignee} onChange={e => ws.setTask(id, 'assignee', e.target.value)}><option value="">{tr('task.nobody')}</option>{members.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>
+      <label>{tr('board.colDue')}</label>
       <input type="date" className="field" value={t.due} onChange={e => ws.setTask(id, 'due', e.target.value)} />
     </div>
-    <label className="dim">Descrição</label>
-    <YTextarea className="desc" ytext={ws.taskDesc(id)} placeholder="Descrição, critérios de aceite, links…" style={{ minHeight: 120 }} />
+    <label className="dim">{tr('task.desc')}</label>
+    <YTextarea className="desc" ytext={ws.taskDesc(id)} placeholder={tr('task.descPh')} style={{ minHeight: 120 }} />
     <div className="row" style={{ marginTop: 14, justifyContent: 'space-between' }}>
-      <button className="btn danger" onClick={() => { if (confirm('Excluir tarefa?')) { ws.setTask(id, 'trashed', true); close() } }}>🗑️ Excluir</button>
-      <button className="btn primary" onClick={close}>Fechar</button>
+      <button className="btn danger" onClick={() => { if (confirm(tr('task.confirmDelete'))) { ws.setTask(id, 'trashed', true); close() } }}>{tr('task.delete')}</button>
+      <button className="btn primary" onClick={close}>{tr('common.close')}</button>
     </div>
   </>
 }

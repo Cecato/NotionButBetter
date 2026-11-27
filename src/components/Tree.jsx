@@ -1,10 +1,13 @@
-// Árvore de pastas/páginas com ícones, expandir/recolher, menu e arrastar-e-soltar.
+// Tree of folders/pages with icons, expand/collapse, menus and drag-and-drop.
 import React, { useRef, useState } from 'react'
+import { useT } from '../hooks'
 
 export default function Tree ({ ws, online, current, select, expanded, setExp, newMenu, nodeMenu, pickIcon }) {
+  const t = useT()
   const dragId = useRef(null)
   const [hint, setHint] = useState(null) // { id, zone }
 
+  // top quarter = before, bottom quarter = after, middle = inside (boards cannot contain items)
   const zoneOf = (e, n) => {
     const r = e.currentTarget.getBoundingClientRect(); const y = (e.clientY - r.top) / r.height
     if (n.type === 'board') return y < 0.5 ? 'before' : 'after'
@@ -42,11 +45,11 @@ export default function Tree ({ ws, online, current, select, expanded, setExp, n
           }}>
           <span className="chev" onClick={e => { e.stopPropagation(); setExp(s => (s.has(n.id) ? s.delete(n.id) : s.add(n.id))) }}>{kids.length ? (open ? '▼' : '▶') : ''}</span>
           <span className="ico" onClick={e => { e.stopPropagation(); pickIcon(e.clientX, e.clientY, n.id) }}>{n.icon}</span>
-          <span className="tt">{n.title || 'Sem título'}</span>
+          <span className="tt">{n.title || t('common.untitled')}</span>
           <span className="dots">{here.map(u => <span key={u.id} className="dot" style={{ background: u.color }} title={u.name} />)}</span>
           <span className="acts">
-            {n.type !== 'board' && <button title="Novo dentro" onClick={e => { e.stopPropagation(); newMenu(e.clientX, e.clientY, n.id) }}>+</button>}
-            <button title="Opções" onClick={e => { e.stopPropagation(); nodeMenu(e.clientX, e.clientY, n) }}>⋯</button>
+            {n.type !== 'board' && <button title={t('tree.newInside')} onClick={e => { e.stopPropagation(); newMenu(e.clientX, e.clientY, n.id) }}>+</button>}
+            <button title={t('tree.options')} onClick={e => { e.stopPropagation(); nodeMenu(e.clientX, e.clientY, n) }}>⋯</button>
           </span>
         </div>
       )
@@ -60,7 +63,7 @@ export default function Tree ({ ws, online, current, select, expanded, setExp, n
       onDragOver={e => { if (e.target === e.currentTarget && dragId.current) e.preventDefault() }}
       onDrop={e => { if (e.target === e.currentTarget && dragId.current) { const d = dragId.current; end(); ws.moveNode(d, null) } }}
       onContextMenu={e => { if (e.target === e.currentTarget) { e.preventDefault(); newMenu(e.clientX, e.clientY, null) } }}>
-      {rows.length ? rows : <div className="empty">Vazio. Crie uma pasta ou página abaixo ↓</div>}
+      {rows.length ? rows : <div className="empty">{t('tree.empty')}</div>}
     </div>
   )
 }

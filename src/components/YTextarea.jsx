@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useRef } from 'react'
 import { bindTextarea } from '../lib/workspace'
 
-// <textarea> ligado a um Y.Text (edição colaborativa). Cresce sozinho com o conteúdo.
+// <textarea> bound to a Y.Text (collaborative editing). Grows with its content.
 export default function YTextarea ({ ytext, innerRef, ...props }) {
   const ref = useRef()
   useLayoutEffect(() => {
