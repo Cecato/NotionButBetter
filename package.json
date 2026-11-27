@@ -1,0 +1,37 @@
+{
+  "name": "notionbutbetter",
+  "version": "1.0.0",
+  "description": "Workspace colaborativo P2P para gamedev",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win dir"
+  },
+  "build": {
+    "appId": "com.nbb.app",
+    "productName": "NotionButBetter",
+    "asar": false,
+    "files": [
+      "main.js",
+      "renderer/**",
+      "package.json"
+    ],
+    "win": {
+      "target": "dir",
+      "signAndEditExecutable": false
+    },
+    "directories": {
+      "output": "dist"
+    }
+  },
+  "dependencies": {
+    "hyperswarm": "^4.17.2",
+    "lib0": "^0.2.120",
+    "y-protocols": "^1.0.7",
+    "yjs": "^13.6.33"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  }
+}

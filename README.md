@@ -1,0 +1,66 @@
+# NotionButBetter
+
+A Notion-style collaborative workspace built for **game development teams**, with **no server required**. Everyone's computer connects directly to each other (peer-to-peer), and edits sync in real time.
+
+Built with Electron, [Yjs](https://github.com/yjs/yjs) (CRDT) and [Hyperswarm](https://github.com/holepunchto/hyperswarm) (P2P discovery and NAT hole-punching).
+
+## Features
+
+- **Tree of folders and pages** with emoji icons and names. Nest anything, drag and drop to reorganize, right-click for options.
+- **Block-based pages**: text, headings (H1–H3), bullet lists, to-dos, quotes and code blocks. Markdown shortcuts (`# `, `- `, `[] `, `> `, ` ``` `) and a `/` menu to change block type.
+- **Task manager**: kanban board (To do / In progress / Review / Done) with drag and drop, plus a list view. Tasks have priority, assignee, due date and a collaboratively edited description. Filter by person.
+- **Real-time collaboration** between any number of people, with presence (who is online and which page they are on).
+- **Local-first storage**: each project is a single file on disk, saved automatically. You can work offline; changes merge automatically when peers reconnect (no conflicts thanks to CRDTs).
+- **No hosting**: no backend, no accounts, no database to run.
+
+## Getting started
+
+Requires [Node.js](https://nodejs.org/) 18+.
+
+```bash
+git clone https://github.com/Kevinh0o/notionbutbetter.git
+cd notionbutbetter
+npm install
+npm start
+```
+
+### Build a Windows executable
+
+```bash
+npm run dist
+```
+
+The app is produced in `dist/win-unpacked/NotionButBetter.exe`. Share the **whole** `win-unpacked` folder with your teammates.
+
+## How to use
+
+1. Open the app and enter your name.
+2. **Create a project**, then click **🔗 Convidar** (Invite) to copy the invite code (`nbb-…`).
+3. Send the code to your teammates. They open the app, paste it under **Entrar no projeto de um amigo** (Join a friend's project) and click join.
+4. Edit together. Create folders/pages with the sidebar buttons, the `+` on each row, or right-click. Click an item's icon to change it. Create a **Tarefas** (Tasks) board for the task manager.
+
+Note: the UI is currently in Portuguese.
+
+## How it works
+
+- All data lives in one [Yjs](https://github.com/yjs/yjs) document per project (folders, pages, blocks, tasks, members).
+- The invite code is a random 256-bit key. Its hash is used as a Hyperswarm topic, so only people who have the code can find each other through the DHT. Connections are encrypted by Hyperswarm.
+- Peers exchange Yjs state vectors and updates over direct connections and relay updates for each other, so a mesh of 3+ people converges.
+- The document is persisted to `%APPDATA%/notionbutbetter/projects/<id>.ydoc`.
+
+## Limitations
+
+- Changes only sync while at least two people are online at the same time (there is no central server holding data). Offline people catch up when they return.
+- Text is plain (no inline bold/italic yet).
+- Deleting moves items to an internal trash; there is no restore UI yet.
+- Anyone with the invite code can access the project. Share it only with people you trust.
+
+## Testing two instances on one machine
+
+```bash
+npx electron . --user-data-dir=C:\temp\second-user
+```
+
+## License
+
+MIT
