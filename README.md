@@ -2,10 +2,11 @@
 
 A Notion-style collaborative workspace for small teams (and game dev projects), with **no server required**. Everyone's computer connects directly to each other (peer-to-peer), and edits sync in real time.
 
-Built with Electron, [Yjs](https://github.com/yjs/yjs) (CRDT) and [Hyperswarm](https://github.com/holepunchto/hyperswarm) (P2P discovery and NAT hole-punching).
+Built with Electron, React, [Yjs](https://github.com/yjs/yjs) (CRDT) and [Hyperswarm](https://github.com/holepunchto/hyperswarm) (P2P discovery and NAT hole-punching).
 
 ## Features
 
+- **Settings tab + `config.json`**: dark/light/system theme, accent color, font sizes, density, layout widths, custom color tokens and custom CSS. Everything lives in one JSON file that **reloads live** when saved, so you can edit it by hand or ask an AI (the app has a *Copy prompt for AI* button).
 - **Project templates**: start from *Default*, *Game dev* (Game Design / Art / Code / Audio folders, GDD page…) or *Blank*.
 - **Tree of folders and pages** with emoji icons and names. Nest anything, drag and drop to reorganize, right-click for options.
 - **Block-based pages**: text, headings (H1–H3), bullet lists, to-dos, quotes and code blocks. Markdown shortcuts (`# `, `- `, `[] `, `> `, ` ``` `) and a `/` menu to change block type.
@@ -23,7 +24,7 @@ Requires [Node.js](https://nodejs.org/) 18+.
 git clone https://github.com/Kevinh0o/notionbutbetter.git
 cd notionbutbetter
 npm install
-npm start
+npm start      # builds the React UI with esbuild and launches Electron
 ```
 
 ### Build a Windows executable
@@ -61,6 +62,10 @@ Note: the UI is currently in Portuguese.
 ## Testing two instances on one machine
 
 Just open the app twice: each running instance automatically gets its own profile and data folder (so it behaves like a different person). Join from the second window with the invite code from the first.
+
+## Customizing / contributing (human or AI)
+
+The UI is React (`src/`), bundled by esbuild into `renderer/`. See [CLAUDE.md](CLAUDE.md) for the architecture map, the data model and recipes (add a setting, a block type, a template…). User settings are defined in `src/lib/config.js`.
 
 ## License
 

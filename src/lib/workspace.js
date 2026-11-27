@@ -1,11 +1,11 @@
 // Workspace: Yjs (CRDT) + persistência em disco + sync P2P via Hyperswarm (sem servidor próprio)
-const Y = require('yjs')
-const awarenessProtocol = require('y-protocols/awareness')
-const { fork } = require('child_process')
-const crypto = require('crypto')
-const fs = require('fs')
-const path = require('path')
-const { EventEmitter } = require('events')
+import * as Y from 'yjs'
+import * as awarenessProtocol from 'y-protocols/awareness'
+import { fork } from 'child_process'
+import crypto from 'crypto'
+import fs from 'fs'
+import path from 'path'
+import { EventEmitter } from 'events'
 
 const LOCAL = 'local-origin'
 const MAGIC = Buffer.from('NBB1')
@@ -219,8 +219,15 @@ class Workspace extends EventEmitter {
     for (const [cid, st] of this.awareness.getStates()) if (st.user && cid !== this.awareness.clientID) out.set(st.user.id, { ...st.user, page: st.page })
     return [...out.values()]
   }
+  // chame depois de mudar nome/cor do perfil
+  updateProfile () {
+    this.doc.transact(() => this.members.set(this.profile.id, { name: this.profile.name, color: this.profile.color }), LOCAL)
+    const st = this.awareness.getLocalState()
+    this.awareness.setLocalState({ ...st, user: { id: this.profile.id, name: this.profile.name, color: this.profile.color } })
+  }
   setPage (id) {
     const s = this.awareness.getLocalState()
+    if (s.page === id) return
     this.awareness.setLocalState({ ...s, page: id })
   }
 
@@ -373,4 +380,4 @@ function bindTextarea (ta, ytext) {
   return () => { ta.removeEventListener('input', onInput); ytext.unobserve(obs) }
 }
 
-module.exports = { decodeNbb, wrapNbb, Workspace, bindTextarea, STATUSES, PRIORITIES, uid, LOCAL }
+export { decodeNbb, wrapNbb, Workspace, bindTextarea, STATUSES, PRIORITIES, uid, LOCAL }
