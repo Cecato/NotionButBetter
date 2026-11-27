@@ -59,9 +59,7 @@ Note: the UI is currently in Portuguese.
 
 ## Testing two instances on one machine
 
-```bash
-npx electron . --user-data-dir=C:\temp\second-user
-```
+Just open the app twice: each running instance automatically gets its own profile and data folder (so it behaves like a different person). Join from the second window with the invite code from the first.
 
 ## License
 
