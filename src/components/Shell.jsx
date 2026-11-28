@@ -94,6 +94,7 @@ export default function Shell ({ ws, onLeave }) {
   const pickIcon = (x, y, id) => ui.showMenu(x, y, [], <IconPickerContent onPick={ic => { ui.closeMenu(); ws.setNode(id, 'icon', ic) }} />)
   const duplicate = n => { const id = ws.duplicateNode(n.id, undefined, t('menu.copySuffix')); if (id) select(id) }
   const movePicker = n => dlg(close => <PagePicker ws={ws} title={t('move.title')} close={close} exclude={n.id} rootOption onPick={target => { if (target) { ws.moveNode(n.id, target, 'inside'); setExp(s => s.add(target)) } else ws.moveNode(n.id, null) }} />)
+  const menuItem = (Icon, label, run, danger) => ({ label: <span className="mi"><Icon size={16} />{label}</span>, run, danger })
   const nodeMenu = (x, y, n) => {
     const items = []
     if (n.type !== 'board' && n.type !== 'database') items.push(
@@ -103,11 +104,11 @@ export default function Shell ({ ws, onLeave }) {
       { label: t('menu.newDatabaseHere'), run: () => createNode('database', n.id) }, '-')
     items.push(
       { label: t('menu.rename'), run: () => { select(n.id); setFocusId(n.id) } },
-      { label: t('menu.icon'), run: () => pickIcon(x, y, n.id) },
+      menuItem(Pencil, t('menu.icon'), () => pickIcon(x, y, n.id)),
       { label: t('menu.duplicate'), run: () => duplicate(n) },
       { label: t('menu.moveTo'), run: () => movePicker(n) },
       { label: n.favorite ? t('menu.unfavorite') : t('menu.favorite'), run: () => ws.setNode(n.id, 'favorite', !n.favorite) }, '-',
-      { label: t('menu.delete'), danger: true, run: () => deleteNode(n) })
+      menuItem(Trash2, t('menu.delete'), () => deleteNode(n), true))
     ui.showMenu(x, y, items)
   }
   const ctx = { ws, current, select, expanded, setExp, createNode, newMenu, nodeMenu, pickIcon, focusId, clearFocus: () => setFocusId(null) }
@@ -115,22 +116,21 @@ export default function Shell ({ ws, onLeave }) {
   // page "⋯" menu (top bar)
   const pageMenu = e => {
     const r = e.currentTarget.getBoundingClientRect(); const n = node; if (!n) return
-    const I = (Icon, label, run, danger) => ({ label: <span className="mi"><Icon size={16} />{label}</span>, run, danger })
     ui.showMenu(r.right - 220, r.bottom + 4, [
-      ...(n.type !== 'board' && n.type !== 'database' ? [I(FilePlus, t('menu.newSubpage'), () => createNode('page', n.id))] : []),
-      I(Copy, t('menu.duplicate'), () => duplicate(n)),
-      I(FolderInput, t('menu.moveTo'), () => movePicker(n)),
-      I(ArrowUp, t('menu.moveUp'), () => ws.shiftNode(n.id, -1)),
-      I(ArrowDown, t('menu.moveDown'), () => ws.shiftNode(n.id, 1)), '-',
-      I(ImagePlus, t('menu.cover'), () => dlg(close => <CoverDialog ws={ws} id={n.id} close={close} />)),
-      I(Pencil, t('menu.icon'), () => pickIcon(r.left, r.bottom, n.id)),
-      I(Expand, t('menu.wide'), () => ws.setNode(n.id, 'wide', !n.wide)),
-      ...(n.type === 'page' ? [I(n.locked ? Unlock : Lock, n.locked ? t('menu.unlock') : t('menu.lock'), () => ws.setNode(n.id, 'locked', !n.locked))] : []),
-      I(Bookmark, n.template ? t('menu.unTemplate') : t('menu.asTemplate'), () => ws.setNode(n.id, 'template', !n.template)),
-      I(Pencil, t('menu.quick'), () => dlg(close => <QuickDialog ws={ws} id={n.id} close={close} />)),
-      ...(n.type === 'page' ? [I(History, t('menu.history'), () => dlg(close => <HistoryDialog ws={ws} id={n.id} close={close} select={select} />))] : []),
-      I(Download, t('menu.importExport'), () => dlg(close => <ImportExportDialog ws={ws} id={n.id} close={close} select={select} />)), '-',
-      I(Trash2, t('menu.delete'), () => deleteNode(n), true)
+      ...(n.type !== 'board' && n.type !== 'database' ? [menuItem(FilePlus, t('menu.newSubpage'), () => createNode('page', n.id))] : []),
+      menuItem(Copy, t('menu.duplicate'), () => duplicate(n)),
+      menuItem(FolderInput, t('menu.moveTo'), () => movePicker(n)),
+      menuItem(ArrowUp, t('menu.moveUp'), () => ws.shiftNode(n.id, -1)),
+      menuItem(ArrowDown, t('menu.moveDown'), () => ws.shiftNode(n.id, 1)), '-',
+      menuItem(ImagePlus, t('menu.cover'), () => dlg(close => <CoverDialog ws={ws} id={n.id} close={close} />)),
+      menuItem(Pencil, t('menu.icon'), () => pickIcon(r.left, r.bottom, n.id)),
+      menuItem(Expand, t('menu.wide'), () => ws.setNode(n.id, 'wide', !n.wide)),
+      ...(n.type === 'page' ? [menuItem(n.locked ? Unlock : Lock, n.locked ? t('menu.unlock') : t('menu.lock'), () => ws.setNode(n.id, 'locked', !n.locked))] : []),
+      menuItem(Bookmark, n.template ? t('menu.unTemplate') : t('menu.asTemplate'), () => ws.setNode(n.id, 'template', !n.template)),
+      menuItem(Pencil, t('menu.quick'), () => dlg(close => <QuickDialog ws={ws} id={n.id} close={close} />)),
+      ...(n.type === 'page' ? [menuItem(History, t('menu.history'), () => dlg(close => <HistoryDialog ws={ws} id={n.id} close={close} select={select} />))] : []),
+      menuItem(Download, t('menu.importExport'), () => dlg(close => <ImportExportDialog ws={ws} id={n.id} close={close} select={select} />)), '-',
+      menuItem(Trash2, t('menu.delete'), () => deleteNode(n), true)
     ])
   }
 
