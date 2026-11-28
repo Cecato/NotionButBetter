@@ -1,6 +1,7 @@
+import NodeIcon from './NodeIcon'
 // Main content of a tree item: cover + icon + title + description, then a body depending on the type.
 import React, { useEffect, useRef, useState } from 'react'
-import { ImagePlus, SlidersHorizontal } from 'lucide-react'
+import { ImagePlus, LoaderCircle, SlidersHorizontal } from 'lucide-react'
 import { useT, useWsEvent, useYDeep } from '../hooks'
 import { coverStyle } from '../lib/content'
 import PageEditor from './PageEditor'
@@ -13,7 +14,7 @@ export default function NodeView ({ ws, node, select, setExp, createNode, pickIc
   useYDeep(ws.nodes)
   if (!node) {
     const loading = !ws.allNodes().length
-    return <div className="paper"><div className="empty">{loading ? t('node.syncing') : t('node.select')}</div></div>
+    return <div className="paper"><div className="empty">{loading ? <><LoaderCircle size={16} /> {t('node.syncing')}</> : t('node.select')}</div></div>
   }
   const cover = coverStyle(ws, node.cover)
   const parent = node.parent ? ws.nodeData(node.parent) : null
@@ -34,7 +35,7 @@ export default function NodeView ({ ws, node, select, setExp, createNode, pickIc
               {quick.map(q => (
                 <button key={q.id} className="qcard" onClick={() => select(q.id)}>
                   <div className="qc" style={coverStyle(ws, q.cover) || undefined} />
-                  <div className="cardBody"><strong>{q.icon} {q.title || t('common.untitled')}</strong><span>{q.description || t('quick.open')}</span></div>
+                  <div className="cardBody"><strong><NodeIcon node={q} /> {q.title || t('common.untitled')}</strong><span>{q.description || t('quick.open')}</span></div>
                 </button>
               ))}
             </div>
@@ -63,7 +64,7 @@ function Head ({ ws, node, pickIcon, focus, clearFocus }) {
   useEffect(() => { if (focus && ref.current) { ref.current.focus(); ref.current.select(); clearFocus() } }, [focus])
   return (
     <>
-      <button className="docIcon" onClick={e => pickIcon(e.clientX, e.clientY, node.id)} title={t('menu.icon')}>{node.icon}</button>
+      <button className="docIcon" onClick={e => pickIcon(e.clientX, e.clientY, node.id)} title={t('menu.icon')}><NodeIcon node={node} size={34} /></button>
       <h1 className="phead">
         <input ref={ref} id="title-input" maxLength={4096} onBlur={() => setVal(ws.nodeData(node.id)?.title || '')} placeholder={t('node.titlePh')} value={val} readOnly={node.locked} onChange={e => { setVal(e.target.value); ws.setNode(node.id, 'title', e.target.value) }} />
       </h1>
@@ -86,10 +87,10 @@ function Folder ({ ws, node, select, setExp, createNode }) {
   return (
     <div>
       <div className="bar">
-        <button className="btn" onClick={() => createNode('folder', node.id)}>{t('menu.newFolder')}</button>
-        <button className="btn" onClick={() => createNode('page', node.id)}>{t('menu.newPage')}</button>
-        <button className="btn" onClick={() => createNode('board', node.id)}>{t('folder.newBoard')}</button>
-        <button className="btn" onClick={() => createNode('database', node.id)}>{t('folder.newDatabase')}</button>
+        <button className="btn" onClick={() => createNode('folder', node.id)}><NodeIcon node={{ type: 'folder' }} />{t('menu.newFolder')}</button>
+        <button className="btn" onClick={() => createNode('page', node.id)}><NodeIcon node={{ type: 'page' }} />{t('menu.newPage')}</button>
+        <button className="btn" onClick={() => createNode('board', node.id)}><NodeIcon node={{ type: 'board' }} />{t('folder.newBoard')}</button>
+        <button className="btn" onClick={() => createNode('database', node.id)}><NodeIcon node={{ type: 'database' }} />{t('folder.newDatabase')}</button>
       </div>
       {!kids.length && <div className="empty">{t('folder.empty')}</div>}
       <div className="grid">
@@ -97,7 +98,7 @@ function Folder ({ ws, node, select, setExp, createNode }) {
           const sub = k.type === 'board' ? t('folder.tasks', { n: ws.boardTasks(k.id).length }) : k.type === 'database' ? t('folder.records', { n: ws.records(k.id).length }) : k.type === 'folder' ? t('folder.items', { n: ws.children(k.id).length }) : t('folder.page')
           return (
             <div key={k.id} className="gcard" onClick={() => { setExp(s => s.add(node.id)); select(k.id) }}>
-              <span className="gi">{k.icon}</span>
+              <span className="gi"><NodeIcon node={k} size={26} /></span>
               <div><div className="gt">{k.title || t('common.untitled')}</div><div className="gs">{sub}</div></div>
             </div>
           )

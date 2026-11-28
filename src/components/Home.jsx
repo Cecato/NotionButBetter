@@ -73,7 +73,7 @@ export default function Home ({ onOpen }) {
           <input className="field" maxLength={160} placeholder={t('home.namePlaceholder')} value={profile.name}
             onChange={e => { profile.name = e.target.value; saveProfile().catch(error => ui.toast(error.message)); force() }} />
         </label>
-        <button className="sideRow" onClick={() => setShowSettings(true)}><Settings2 size={16} />{t('set.title').replace(/^\P{L}+/u, '')}</button>
+        <button className="sideRow" onClick={() => setShowSettings(true)}><Settings2 size={16} />{t('set.title')}</button>
       </aside>
       <main className="home-body">
         <header className="home-header">

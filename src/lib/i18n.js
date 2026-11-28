@@ -37,3 +37,5 @@ export function t (key, vars) {
   if (vars) s = s.replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined ? vars[k] : m))
   return s
 }
+
+export const matchesTranslation = (key, value) => Object.values(DICTS).some(dict => dict[key] === value)

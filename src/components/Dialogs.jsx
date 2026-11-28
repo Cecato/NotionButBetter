@@ -1,3 +1,4 @@
+import NodeIcon from './NodeIcon'
 // Modal dialogs: search (Ctrl+K), templates, trash, cover, move, history, import/export, discussion, help, quick links.
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { BookCopy, ChevronRight, Download, FilePlus2, Search, Trash2, Undo2, Upload, X } from 'lucide-react'
@@ -19,7 +20,7 @@ function Row ({ node, onClick, extra }) {
   const t = useT()
   return (
     <button className="result" onClick={onClick}>
-      <span className="ri">{node.icon}</span>
+      <span className="ri"><NodeIcon node={node} /></span>
       <span className="rt">{node.title || t('common.untitled')}</span>
       {extra || <ChevronRight size={14} />}
     </button>
@@ -53,7 +54,7 @@ export function SearchDialog ({ ws, close, select, commands }) {
       {cmd && cmds.map((c, i) => <button key={c.label} className={'result' + (i === sel ? ' chosen' : '')} onClick={() => run(i)}>{c.label}</button>)}
       {!cmd && results.map((r, i) => (
         <button key={r.node.id} className={'result' + (i === sel ? ' chosen' : '')} onClick={() => run(i)}>
-          <span className="ri">{r.node.icon}</span>
+          <span className="ri"><NodeIcon node={r.node} /></span>
           <span className="rt">{r.node.title || t('common.untitled')}{r.snippet && <small className="snip"> — {r.snippet}</small>}</span>
         </button>
       ))}
@@ -212,7 +213,7 @@ export function QuickDialog ({ ws, id, close }) {
     {list.map(n => (
       <label className="check" key={n.id}>
         <input type="checkbox" checked={cur.includes(n.id)} onChange={e => ws.setNode(id, 'quick', e.target.checked ? [...cur, n.id] : cur.filter(x => x !== n.id))} />
-        {n.icon} {n.title || t('common.untitled')}
+        <NodeIcon node={n} /> {n.title || t('common.untitled')}
       </label>
     ))}
   </>

@@ -1,7 +1,8 @@
+import NodeIcon from './NodeIcon'
 // Database node: records are pages (children of the database); views = table | board | gallery | list | calendar | timeline.
 // Data: node Y.Map keys `fields` / `views` (JSON arrays) + per-record `values` Y.Map (fieldId -> string).
 import React, { useState } from 'react'
-import { ArrowUpDown, CalendarDays, ChartGantt, ChevronLeft, ChevronRight, Columns3, LayoutGrid, List, ListFilter, Plus, SlidersHorizontal, Table2 } from 'lucide-react'
+import { ArrowUpDown, ArrowUpRight, CalendarDays, ChartGantt, ChevronLeft, ChevronRight, Columns3, LayoutGrid, List, ListFilter, Plus, SlidersHorizontal, Table2 } from 'lucide-react'
 import { uid } from '../lib/workspace'
 import { FIELD_TYPES, coverStyle, fieldValue } from '../lib/content'
 import { useT, useUI, useWsEvent, useYDeep } from '../hooks'
@@ -87,7 +88,7 @@ export default function Database ({ ws, db, open, embedded }) {
     const f = fields.find(x => x.id === view.sort)
     rows.sort((a, b) => (f ? get(a, f) : a.title).localeCompare(f ? get(b, f) : b.title, undefined, { numeric: true }))
   }
-  const title = r => <button className="recordTitle" onClick={() => open(r.id)}><span>{r.icon}</span>{r.title || t('common.untitled')}</button>
+  const title = r => <button className="recordTitle" onClick={() => open(r.id)}><span><NodeIcon node={r} /></span>{r.title || t('common.untitled')}</button>
   const addRecord = () => ui.openModal(close => <FormDialog title={t('db.newRecord')} close={close} onSubmit={d => { const id = ws.addRecord(db.id, d.name); const sf = fields.find(f => f.type === 'status' && f.options && f.options[0]); if (sf) ws.setValue(id, sf.id, sf.options[0]); close() }}><label>{t('db.name')}<input name="name" autoFocus /></label></FormDialog>)
   const groups = group ? [...new Set([...(group.options || []), ...rows.map(r => get(r, group))])] : ['']
   const viewDate = r => (dateField ? get(r, dateField) : '')
@@ -113,7 +114,7 @@ export default function Database ({ ws, db, open, embedded }) {
 
   return (
     <section className="database">
-      {embedded && <div className="sectionTitle"><h2>{db.icon} {db.title}</h2><button className="quiet" onClick={() => open(db.id)}>{t('db.openBase')}</button></div>}
+      {embedded && <div className="sectionTitle"><h2><NodeIcon node={db} /> {db.title}</h2><button className="quiet" onClick={() => open(db.id)}>{t('db.openBase')} <ArrowUpRight size={14} /></button></div>}
       <div className="dbToolbar">
         <div className="tabs">
           {views.map(v => { const Icon = LAYOUTS[v.type] || Table2; return <button key={v.id} className={view.id === v.id ? 'active' : ''} onClick={() => setVid(v.id)} onDoubleClick={delView}><Icon size={15} />{v.name}</button> })}

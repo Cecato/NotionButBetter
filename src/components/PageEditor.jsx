@@ -1,9 +1,10 @@
+import NodeIcon from './NodeIcon'
 // Block page editor (text, headings, list, to-do, quote, code, callout, divider, TOC, equation, columns, page link, file) with collaborative editing.
 // Data: ws.blocks(pageId) = Y.Array of Y.Map { id, type, checked, text: Y.Text, [text2: Y.Text (columns)], [ref: page/file id] }
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import katex from 'katex'
 import 'katex/dist/katex.min.css'
-import { AlignLeft, CheckSquare, Code, Columns2, FileUp, GripVertical, Heading1, Heading2, Heading3, Link2, List, ListTree, Minus, Plus, Quote, Sigma, StickyNote } from 'lucide-react'
+import { AlignLeft, CheckSquare, Code, Columns2, FileUp, GripVertical, Heading1, Heading2, Heading3, Lightbulb, Link2, List, ListTree, Minus, Plus, Quote, Sigma, Trash2 } from 'lucide-react'
 import { LOCAL } from '../lib/workspace'
 import { useForce, useT, useUI } from '../hooks'
 import YTextarea from './YTextarea'
@@ -20,7 +21,7 @@ export const BLOCK_TYPES = [
 ]
 // blocks without a plain text area
 const BLOCK_ICONS = { text: AlignLeft, h1: Heading1, h2: Heading2, h3: Heading3, bullet: List, todo: CheckSquare,
-  quote: Quote, code: Code, callout: StickyNote, divider: Minus, toc: ListTree, equation: Sigma, columns: Columns2, pagelink: Link2, file: FileUp }
+  quote: Quote, code: Code, callout: Lightbulb, divider: Minus, toc: ListTree, equation: Sigma, columns: Columns2, pagelink: Link2, file: FileUp }
 
 const NO_TEXT = ['divider', 'toc', 'pagelink', 'file']
 // markdown shortcuts: a prefix typed at the start of a "text" block turns it into that type
@@ -222,7 +223,7 @@ function Block ({ m, api }) {
       ...BLOCK_TYPES.map(([bt, l]) => { const Icon = BLOCK_ICONS[bt]; return { label: <><Icon size={15} />{t(l)}</>, run: () => setType(bt) } }), '-',
       { label: t('block.up'), run: () => api.move(m, -1) },
       { label: t('block.down'), run: () => api.move(m, 1) },
-      { label: t('block.delete'), danger: true, run: () => { ws.removeBlock(pageId, i); if (!arr.length) ws.addBlock(pageId, 0) } }
+      { label: <span className="mi"><Trash2 size={16} />{t('block.delete')}</span>, danger: true, run: () => { ws.removeBlock(pageId, i); if (!arr.length) ws.addBlock(pageId, 0) } }
     ])
   }
 
@@ -242,12 +243,12 @@ function Block ({ m, api }) {
         <button className="tool handle" draggable onDragStart={event => api.startDrag(event, m)} onDragEnd={api.endDrag} title={t('block.options')} aria-label={t('block.options')} onClick={handleMenu}><GripVertical size={15} /></button>
       </div>}
       {type === 'bullet' && <span className="mark">•</span>}
-      {type === 'callout' && <span className="mark">💡</span>}
+      {type === 'callout' && <span className="mark"><Lightbulb size={16} /></span>}
       {type === 'todo' && <input type="checkbox" disabled={ro} checked={checked} onChange={e => ws.doc.transact(() => m.set('checked', e.target.checked), LOCAL)} />}
       {type === 'divider' && <hr />}
       {type === 'toc' && <Toc api={api} />}
       {type === 'pagelink' && (target
-        ? <button className="plink" onClick={() => api.select && api.select(target.id)}><span>{target.icon}</span>{target.title || t('common.untitled')}</button>
+        ? <button className="plink" onClick={() => api.select && api.select(target.id)}><span><NodeIcon node={target} /></span>{target.title || t('common.untitled')}</button>
         : <button className="plink missing" onClick={() => !ro && pickPage()}>{m.get('ref') ? t('block.linkGone') : t('block.pickPage')}</button>)}
       {type === 'file' && (fm
         ? <>{image && <img className="fileImg" src={image} alt={fm.name} />}

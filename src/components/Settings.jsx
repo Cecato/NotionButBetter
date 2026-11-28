@@ -1,6 +1,6 @@
 // Settings tab. The controls are GENERATED from CONFIG_FIELDS (src/lib/config.js).
 import React, { useEffect, useState } from 'react'
-import { ArrowLeft, Database, Languages, Palette, SlidersHorizontal, UserRound, Wrench } from 'lucide-react'
+import { ArrowLeft, Bot, Database, FolderOpen, Languages, Palette, SlidersHorizontal, UserRound, Wrench } from 'lucide-react'
 import { A, COLORS, saveProfile } from '../lib/appdata'
 import { CONFIG_FIELDS, COLOR_TOKENS, DEFAULT_CONFIG, aiPrompt, configFile } from '../lib/config'
 import { useConfig, useForce, useT, useUI } from '../hooks'
@@ -44,17 +44,17 @@ export default function Settings ({ ws, onBack }) {
   return (
     <div className="settings">
       <nav className="settings-nav" aria-label={t('set.title')}>
-        {onBack && <button className="back" onClick={onBack}><ArrowLeft />{t('set.back').replace(/^\P{L}+/u, '')}</button>}
-        {SETTINGS_GROUPS.map(([id, Icon]) => <button key={id} aria-current={id === section} onClick={() => setSection(id)}><Icon />{t(id).replace(/^\P{L}+/u, '')}</button>)}
+        {onBack && <button className="back" onClick={onBack}><ArrowLeft />{t('set.back')}</button>}
+        {SETTINGS_GROUPS.map(([id, Icon]) => <button key={id} aria-current={id === section} onClick={() => setSection(id)}><Icon />{t(id)}</button>)}
       </nav>
       <section className="settings-panel">
-        <h1>{t(section).replace(/^\P{L}+/u, '')}</h1>
+        <h1>{t(section)}</h1>
         {section === 'pf.title' && (ws ? <ProjectFile ws={ws} /> : (
         <div className="card">
           <h3>{t('set.projectsFolder')}</h3>
           <div className="dim small" style={{ marginBottom: 8 }}>{t('set.projectsFolderHint')}</div>
           <div className="code">{A.projectsDir}</div>
-          <button className="btn" onClick={() => window.nbb.revealProjects().catch(error => ui.toast(error.message))}>{t('set.openFolder')}</button>
+          <button className="btn" onClick={() => window.nbb.revealProjects().catch(error => ui.toast(error.message))}><FolderOpen size={16} />{t('set.openFolder')}</button>
         </div>
       ))}
 
@@ -97,8 +97,8 @@ export default function Settings ({ ws, onBack }) {
         <div className="dim small" style={{ marginBottom: 10 }}>{t('set.advHint')}</div>
         <div className="code" style={{ fontSize: 12 }}>{configFile()}</div>
         <div className="row" style={{ flexWrap: 'wrap', marginBottom: 14 }}>
-          <button className="btn" onClick={() => window.nbb.revealConfig().catch(error => ui.toast(error.message))}>{t('set.showConfig')}</button>
-          <button className="btn primary" onClick={() => { window.nbb.copy(aiPrompt()).then(() => ui.toast(t('set.aiCopied'))).catch(error => ui.toast(error.message)) }}>{t('set.aiPrompt')}</button>
+          <button className="btn" onClick={() => window.nbb.revealConfig().catch(error => ui.toast(error.message))}><FolderOpen size={16} />{t('set.showConfig')}</button>
+          <button className="btn primary" onClick={() => { window.nbb.copy(aiPrompt()).then(() => ui.toast(t('set.aiCopied'))).catch(error => ui.toast(error.message)) }}><Bot size={16} />{t('set.aiPrompt')}</button>
           <button className="btn danger" onClick={() => { if (confirm(t('set.resetConfirm'))) reset() }}>{t('set.reset')}</button>
         </div>
         <div className="lbl" style={{ fontWeight: 500, marginBottom: 6 }}>{t('set.customCss')}</div>

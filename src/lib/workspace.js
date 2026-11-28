@@ -1,5 +1,6 @@
 import * as Y from 'yjs'
 import { t } from './i18n'
+import { DEFAULT_ICONS, SEED_ICONS } from './node-icons'
 import { effectiveParents } from './placement'
 
 const LOCAL = 'local-origin'
@@ -132,19 +133,22 @@ class Workspace {
 
   // Initial content, written in the language active when the project is created.
   _seed (template = 'default') {
-    const f = (k, i, parent = null) => this.addNode({ type: 'folder', parent, title: t(k), icon: i })
-    const pg = (k, i, parent = null) => this.addNode({ type: 'page', parent, title: t(k), icon: i })
-    const board = (parent = null) => this.addNode({ type: 'board', parent, title: t('seed.tasks'), icon: '✅' })
-    if (template === 'blank') { pg('seed.firstPage', '📄'); return }
-    const welcome = pg('seed.welcome', '👋')
+    const seed = (type, key, parent = null) => {
+      const name = SEED_ICONS[key]?.[1]
+      return this.addNode({ type, parent, title: t('seed.' + key), icon: name ? 'lucide:' + name : undefined })
+    }
+    const f = (key, parent) => seed('folder', key, parent)
+    const pg = (key, parent) => seed('page', key, parent)
+    if (template === 'blank') { pg('firstPage'); return }
+    const welcome = pg('welcome')
     if (template === 'gamedev') {
-      const gd = f('seed.gameDesign', '🎮'); const art = f('seed.art', '🎨'); const code = f('seed.code', '💻'); f('seed.audio', '🔊')
-      board()
-      pg('seed.gdd', '📜', gd); pg('seed.mechanics', '⚙️', gd); pg('seed.references', '🖼️', art); pg('seed.architecture', '🧩', code)
+      const gd = f('gameDesign'); const art = f('art'); const code = f('code'); f('audio')
+      seed('board', 'tasks')
+      pg('gdd', gd); pg('mechanics', gd); pg('references', art); pg('architecture', code)
     } else {
-      const docs = f('seed.docs', '📚'); f('seed.projects', '🚀')
-      board()
-      pg('seed.notes', '📝', docs); pg('seed.meetings', '🗓️', docs)
+      const docs = f('docs'); f('projects')
+      seed('board', 'tasks')
+      pg('notes', docs); pg('meetings', docs)
     }
     this.removeBlock(welcome, 0)
     const b = (type, key) => this.addBlock(welcome, 1e9, type, t(key))
@@ -157,7 +161,7 @@ class Workspace {
   nodeData (id) {
     const m = this.nodes.get(id); if (!m) return null
     this.parents ||= effectiveParents(this.nodes)
-    return { id, type: m.get('type'), parent: this.parents.get(id), title: m.get('title') || '', icon: m.get('icon') || '📄', order: m.get('placement')?.[1] ?? m.get('order') ?? 0, trashed: !!m.get('trashed'),
+    return { id, type: m.get('type'), parent: this.parents.get(id), title: m.get('title') || '', icon: m.get('icon') || DEFAULT_ICONS[m.get('type')] || DEFAULT_ICONS.page, order: m.get('placement')?.[1] ?? m.get('order') ?? 0, trashed: !!m.get('trashed'),
       cover: m.get('cover') || '', description: m.get('description') || '', favorite: !!m.get('favorite'), wide: !!m.get('wide'), locked: !!m.get('locked'),
       template: !!m.get('template'), quick: m.get('quick') || [], created: m.get('created') || 0, updated: m.get('updated') || 0 }
   }
@@ -174,13 +178,12 @@ class Workspace {
     const id = uid()
     const sib = this.children(parent)
     const order = sib.length ? sib[sib.length - 1].order + 1000 : 1000
-    const defIcon = { folder: '📁', page: '📄', board: '✅', database: '\u{1F5C3}\uFE0F' }[type]
     this.doc.transact(() => {
       const m = new Y.Map()
       this.nodes.set(id, m)
       m.set('type', type); m.set('parent', parent || null)
       m.set('title', title ?? t({ folder: 'node.defFolder', page: 'node.defPage', board: 'node.defBoard', database: 'node.defDatabase' }[type]))
-      m.set('icon', icon || defIcon); m.set('order', order)
+      m.set('icon', icon || DEFAULT_ICONS[type]); m.set('order', order)
       m.set('created', Date.now())
       if (type === 'page') this.addBlock(id, 0, 'text', '')
       if (type === 'database') {

@@ -1,3 +1,4 @@
+import NodeIcon, { defaultNodeGlyph } from './NodeIcon'
 // Workspace screen: sidebar (nav, favorites, tree, people) + top bar (breadcrumbs, actions) + content of the open item (or Settings).
 import React, { useEffect, useState } from 'react'
 import Team from './Team'
@@ -15,7 +16,6 @@ import {
   CoverDialog, DiscussionDialog, HelpDialog, HistoryDialog, ImportExportDialog, PagePicker, QuickDialog, SearchDialog, TemplatesDialog, TrashDialog
 } from './Dialogs'
 
-const plain = s => s.replace(/^[^\p{L}\p{N}]+/u, '')
 const ls = (k, d) => { try { return localStorage.getItem(k) ?? d } catch { return d } }
 
 export default function Shell ({ ws, onLeave }) {
@@ -85,25 +85,25 @@ export default function Shell ({ ws, onLeave }) {
     return () => window.removeEventListener('keydown', key)
   })
 
+  const menuItem = (Icon, label, run, danger) => ({ label: <span className="mi"><Icon size={16} />{label}</span>, run, danger })
   const newMenu = (x, y, parent) => ui.showMenu(x, y, [
-    { label: t('menu.newFolder'), run: () => createNode('folder', parent) },
-    { label: t('menu.newPage'), run: () => createNode('page', parent) },
-    { label: t('menu.newBoard'), run: () => createNode('board', parent) },
-    { label: t('menu.newDatabase'), run: () => createNode('database', parent) }
+    menuItem(defaultNodeGlyph('folder'), t('menu.newFolder'), () => createNode('folder', parent)),
+    menuItem(defaultNodeGlyph('page'), t('menu.newPage'), () => createNode('page', parent)),
+    menuItem(defaultNodeGlyph('board'), t('menu.newBoard'), () => createNode('board', parent)),
+    menuItem(defaultNodeGlyph('database'), t('menu.newDatabase'), () => createNode('database', parent))
   ])
   const pickIcon = (x, y, id) => ui.showMenu(x, y, [], <IconPickerContent onPick={ic => { ui.closeMenu(); ws.setNode(id, 'icon', ic) }} />)
   const duplicate = n => { const id = ws.duplicateNode(n.id, undefined, t('menu.copySuffix')); if (id) select(id) }
   const movePicker = n => dlg(close => <PagePicker ws={ws} title={t('move.title')} close={close} exclude={n.id} rootOption onPick={target => { if (target) { ws.moveNode(n.id, target, 'inside'); setExp(s => s.add(target)) } else ws.moveNode(n.id, null) }} />)
-  const menuItem = (Icon, label, run, danger) => ({ label: <span className="mi"><Icon size={16} />{label}</span>, run, danger })
   const nodeMenu = (x, y, n) => {
     const items = []
     if (n.type !== 'board' && n.type !== 'database') items.push(
-      { label: t('menu.newFolderHere'), run: () => createNode('folder', n.id) },
-      { label: t('menu.newPageHere'), run: () => createNode('page', n.id) },
-      { label: t('menu.newBoardHere'), run: () => createNode('board', n.id) },
-      { label: t('menu.newDatabaseHere'), run: () => createNode('database', n.id) }, '-')
+      menuItem(defaultNodeGlyph('folder'), t('menu.newFolderHere'), () => createNode('folder', n.id)),
+      menuItem(defaultNodeGlyph('page'), t('menu.newPageHere'), () => createNode('page', n.id)),
+      menuItem(defaultNodeGlyph('board'), t('menu.newBoardHere'), () => createNode('board', n.id)),
+      menuItem(defaultNodeGlyph('database'), t('menu.newDatabaseHere'), () => createNode('database', n.id)), '-')
     items.push(
-      { label: t('menu.rename'), run: () => { select(n.id); setFocusId(n.id) } },
+      menuItem(Pencil, t('menu.rename'), () => { select(n.id); setFocusId(n.id) }),
       menuItem(Pencil, t('menu.icon'), () => pickIcon(x, y, n.id)),
       { label: t('menu.duplicate'), run: () => duplicate(n) },
       { label: t('menu.moveTo'), run: () => movePicker(n) },
@@ -202,7 +202,7 @@ function Sidebar ({ ws, onTeam, onLeave, onSettings, settingsOpen, onSearch, onT
           <h4>{t('side.favorites')}</h4>
           {favorites.map(f => (
             <div key={f.id} className={'sideRow' + (f.id === tree.current ? ' current' : '')} onClick={() => tree.select(f.id)}>
-              <span className="ico">{f.icon}</span><span className="tt">{f.title || t('common.untitled')}</span>
+              <span className="ico"><NodeIcon node={f} /></span><span className="tt">{f.title || t('common.untitled')}</span>
             </div>
           ))}
         </section>}
@@ -220,7 +220,7 @@ function Sidebar ({ ws, onTeam, onLeave, onSettings, settingsOpen, onSearch, onT
         <div className="sideUtilities">
           <nav>
             <button onClick={onTemplates}><LayoutTemplate />{t('side.templates')}</button>
-            <button className={settingsOpen ? 'current' : ''} onClick={onSettings}><Settings2 />{plain(t('btn.settings'))}</button>
+            <button className={settingsOpen ? 'current' : ''} onClick={onSettings}><Settings2 />{t('btn.settings')}</button>
             <button onClick={onTrash}><Trash2 />{t('side.trash')}</button>
           </nav>
         </div>
@@ -249,8 +249,8 @@ function Topbar ({ ws, node, select, sideOpen, openSide, onInvite, onMenu, onSea
       <div className="crumbs">
         {!sideOpen && <button className="tool" title={t('side.open')} onClick={openSide}><PanelLeftOpen size={18} /></button>}
         <button onClick={onSearch}>{ws.name}</button>
-        {crumbs.map(x => <span key={x.id}><span className="sep">›</span><button onClick={() => select(x.id)}>{x.icon} {x.title || t('common.untitled')}</button></span>)}
-        {node && <span><span className="sep">›</span><span className="currentCrumb">{node.icon} {node.title || t('common.untitled')}</span></span>}
+        {crumbs.map(x => <span key={x.id}><span className="sep">›</span><button onClick={() => select(x.id)}><NodeIcon node={x} size={14} /> {x.title || t('common.untitled')}</button></span>)}
+        {node && <span><span className="sep">›</span><span className="currentCrumb"><NodeIcon node={node} size={14} /> {node.title || t('common.untitled')}</span></span>}
       </div>
       <div className="topActions">
         {(ws.saveError || ws.status.error) && <button className="tool sync-warning" title={ws.saveError || ws.status.error} aria-label={t('secure.error')} onClick={onInvite}><AlertCircle size={16} /></button>}

@@ -1,6 +1,6 @@
 // Task manager: kanban board + list. Data: ws.tasks (Y.Map of Y.Map), ws.members.
 import React, { useEffect, useState } from 'react'
-import { CalendarDays, Columns3, List as ListIcon, Plus } from 'lucide-react'
+import { CalendarDays, Columns3, List as ListIcon, Plus, Trash2 } from 'lucide-react'
 import { STATUSES, PRIORITIES } from '../lib/workspace'
 import { A } from '../lib/appdata'
 import { useConfig, useT, useUI, useWsEvent, useYDeep } from '../hooks'
@@ -153,7 +153,7 @@ function TaskModal ({ ws, id, close }) {
     <label className="dim">{tr('task.desc')}</label>
     <YTextarea className="desc" ytext={ws.taskDesc(id)} placeholder={tr('task.descPh')} style={{ minHeight: 120 }} />
     <div className="row" style={{ marginTop: 14, justifyContent: 'space-between' }}>
-      <button className="btn danger" onClick={() => { if (confirm(tr('task.confirmDelete'))) { ws.setTask(id, 'trashed', true); close() } }}>{tr('task.delete')}</button>
+      <button className="btn danger" onClick={() => { if (confirm(tr('task.confirmDelete'))) { ws.setTask(id, 'trashed', true); close() } }}><Trash2 size={16} />{tr('task.delete')}</button>
       <button className="btn primary" onClick={close}>{tr('common.close')}</button>
     </div>
   </>

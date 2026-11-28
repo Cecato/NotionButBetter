@@ -203,3 +203,8 @@ input[type=checkbox], input[type=range], progress { accent-color: var(--accent);
 .attachments .srow { flex-wrap: wrap; }
 .attachments .srow > span:first-child { overflow-wrap: anywhere; }
 .home-import p { overflow-wrap: anywhere; }
+
+.nodeGlyph { display: inline-block; flex: none; vertical-align: -0.15em; }
+.iconPickerExtras > summary { padding: var(--s2); cursor: pointer; }
+.iconPickerExtras .emojis { max-height: 11rem; overflow-y: auto; }
+.block[data-type=callout] .mark svg, .empty svg, .sectionTitle .quiet svg { vertical-align: middle; }

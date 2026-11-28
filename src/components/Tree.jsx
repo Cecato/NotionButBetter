@@ -1,3 +1,4 @@
+import NodeIcon from './NodeIcon'
 // Tree of folders/pages with icons, expand/collapse, menus and drag-and-drop.
 import React, { useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, Plus, MoreHorizontal } from 'lucide-react'
@@ -47,7 +48,7 @@ export default function Tree ({ ws, online, current, select, expanded, setExp, n
           }}>
           {kids.length ? <button className="chev" aria-expanded={open} aria-label={t(open ? 'visual.collapse' : 'visual.expand') + ': ' + n.title}
             onClick={e => { e.stopPropagation(); setExp(s => (s.has(n.id) ? s.delete(n.id) : s.add(n.id))) }}>{open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}</button> : <span className="chev" />}
-          <button className="ico" title={t('menu.icon')} onClick={e => { e.stopPropagation(); pickIcon(e.clientX, e.clientY, n.id) }}>{n.icon}</button>
+          <button className="ico" title={t('menu.icon')} onClick={e => { e.stopPropagation(); pickIcon(e.clientX, e.clientY, n.id) }}><NodeIcon node={n} /></button>
           <button className="tt" aria-current={n.id === current ? 'page' : undefined}>{n.title || t('common.untitled')}</button>
           <span className="dots">{here.map(u => <span key={u.id} className="dot" style={{ background: u.color }} title={u.name} />)}</span>
           <span className="acts">

@@ -1,3 +1,5 @@
+import { Download, FolderInput, FolderOpen, Upload } from 'lucide-react'
+import NodeIcon from './NodeIcon'
 import React from 'react'
 import { useT, useUI, useWsEvent } from '../hooks'
 import BackupDialog from './BackupDialog'
@@ -23,23 +25,23 @@ export default function ProjectFile ({ ws }) {
         {ws.saveError && <span role="alert"> · {ws.saveError}</span>}
       </p>
       <div className="row" style={{ flexWrap: 'wrap' }}>
-        <button className="btn" onClick={() => window.nbb.revealProject(id).catch(error => ui.toast(error.message))}>{t('pf.reveal')}</button>
-        <button className="btn" onClick={() => openBackup(window.nbb.backup)}>{t('secure.export')}</button>
-        <button className="btn" onClick={() => openBackup(window.nbb.restore)}>{t('secure.merge')}</button>
+        <button className="btn" onClick={() => window.nbb.revealProject(id).catch(error => ui.toast(error.message))}><FolderOpen size={16} />{t('pf.reveal')}</button>
+        <button className="btn" onClick={() => openBackup(window.nbb.backup)}><Download size={16} />{t('secure.export')}</button>
+        <button className="btn" onClick={() => openBackup(window.nbb.restore)}><Upload size={16} />{t('secure.merge')}</button>
         <button className="btn" onClick={async () => {
           try {
             await ws.saveNow()
             const target = await window.nbb.relocate(id)
             if (target) { ws.file = target.file; Object.assign(ws.project, target); ws.emit('status'); ui.toast(t('pf.moved')) }
           } catch (e) { ui.toast(e.message) }
-        }}>{t('pf.move')}</button>
+        }}><FolderInput size={16} />{t('pf.move')}</button>
       </div>
     </div>
     <div className="card">
       <h3>{t('secure.trash')}</h3>
       {!nodes.length && !tasks.length && <span className="dim">{t('secure.trashEmpty')}</span>}
       {nodes.map(node => <div className="srow" key={node.id}>
-        <span>{node.icon} {node.title}</span>
+        <span><NodeIcon node={node} /> {node.title}</span>
         <button className="btn small" onClick={() => ws.setNode(node.id, 'trashed', false)}>{t('secure.restoreItem')}</button>
       </div>)}
       {tasks.map(([id, task]) => <div className="srow" key={id}>

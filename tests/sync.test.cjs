@@ -129,6 +129,21 @@ test('renderer model preserves block identity, converges edits/order and project
   second.doc.destroy()
 })
 
+test('existing default icons resolve to Lucide and intentional emojis remain selectable', async () => {
+  const result = await esbuild.build({ entryPoints: [path.join(__dirname, '../src/lib/node-icons.js')], bundle: true,
+    write: false, format: 'cjs', platform: 'node' })
+  const bundle = { exports: {} }
+  new Function('module', 'exports', result.outputFiles[0].text)(bundle, bundle.exports)
+  const { customEmojiIcon, displayNodeIcon } = bundle.exports
+  assert.equal(displayNodeIcon({ type: 'page', icon: '\u{1F4C4}' }), 'lucide:file-text')
+  assert.equal(displayNodeIcon({ type: 'board', icon: '\u2705' }), 'lucide:kanban')
+  assert.equal(displayNodeIcon({ type: 'database' }), 'lucide:database')
+  assert.equal(displayNodeIcon({ type: 'folder', icon: '\u{1F4DA}', title: 'Documentos' }), 'lucide:library')
+  assert.equal(displayNodeIcon({ type: 'folder', icon: '\u{1F4DA}', title: 'Reading' }), '\u{1F4DA}')
+  const explicit = customEmojiIcon('\u{1F4C4}')
+  assert.equal(displayNodeIcon({ type: 'page', icon: explicit }), explicit)
+})
+
 test('attachment transfers resume through a new authenticated connection from their durable offset', async t => {
   const folder = root(t)
   const owner = identity(), editor = identity()

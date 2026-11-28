@@ -54,6 +54,19 @@ async function run () {
       await ui.evaluate('(' + submitFixture.toString() + ')()')
       await until(() => ui.evaluate("document.querySelectorAll('.blocks textarea').length >= 5"), 'seed page')
       await ui.evaluate("window.visualSet(document.querySelector('#title-input'), 'Studio handbook'); document.activeElement.blur()")
+
+      if (phase === 'after') {
+        assert.ok(await ui.evaluate("Boolean(document.querySelector('.docIcon svg.lucide-book-open') && document.querySelector('.side .ico svg.lucide-library'))"))
+        await ui.evaluate("document.querySelector('.docIcon').click()")
+        await until(() => ui.evaluate("Boolean(document.querySelector('.menu .emojis svg.lucide-file-text'))"), 'Lucide icon picker')
+        await capture(ui, 'icon-picker-light')
+        await ui.evaluate("document.querySelector('.iconPickerExtras summary').click(); [...document.querySelectorAll('.iconPickerExtras button')].find(button => button.textContent === '\u{1F4C4}').click()")
+        await until(() => ui.evaluate("document.querySelector('.docIcon').textContent === '\u{1F4C4}'"), 'explicitly selected legacy emoji is preserved')
+        await ui.evaluate("document.querySelector('.docIcon').click()")
+        await until(() => ui.evaluate("Boolean(document.querySelector('.menu svg.lucide-book-open'))"), 'reopened icon picker')
+        await ui.evaluate("document.querySelector('.menu svg.lucide-book-open').closest('button').click()")
+        await until(() => ui.evaluate("Boolean(document.querySelector('.docIcon svg.lucide-book-open'))"), 'selected Lucide icon')
+      }
       for (const name of ['light', 'dark']) {
         await theme(ui, name)
         for (const [width, height] of sizes) {
