@@ -2,11 +2,11 @@
 
 **Aplicativo desktop P2P para Windows x64.** [Baixe o instalador ou o executável portátil no GitHub](https://github.com/Cecato/NotionButBetter/releases/tag/v2.0.0-beta.2). Os dois incluem as dependências necessárias para executar o aplicativo.
 
-Depois de instalar, abra um projeto e use **Equipe e sincronização** para gerar um convite por dispositivo. Todos devem usar a mesma versão do protocolo. As [instruções de instalação](INSTALLATION.md) incluem os passos de convite.
+Depois de instalar, abra um projeto e use **Equipe e sincronização** para gerar um convite por dispositivo. O dono aprova ou recusa as solicitações de entrada nessa tela. Todos devem usar a mesma versão do protocolo. As [instruções de instalação](INSTALLATION.md) incluem os passos de convite.
 
 NotionButBetter is a local-first collaborative desktop workspace built with Electron, React, Yjs and Hyperswarm. It includes nested pages and folders, a plain-text block editor, templates, task boards, live presence, attachments, local customization, databases, rich block types, page history, comments and Markdown, HTML, JSON or Notion ZIP exchange.
 
-The secure Windows beta uses persistent device identities, expiring invitations, encrypted project files and password-protected backups. A team can work offline and resume collaboration when authorized peers reconnect.
+The secure Windows beta uses persistent device identities, owner-approved invitations, encrypted project files and password-protected backups. A team can work offline and resume collaboration after refreshing authorization with the owner.
 
 - [Install on Windows and invite a teammate](INSTALLATION.md)
 - [Migrate, back up and recover projects](BACKUP_AND_RECOVERY.md)
