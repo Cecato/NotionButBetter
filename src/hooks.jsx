@@ -1,7 +1,6 @@
 // Shared contexts and hooks: Config (live config.json), UI (menus, modals, toast), i18n and Yjs subscriptions.
 import React, { createContext, useCallback, useContext, useEffect, useReducer, useRef, useState } from 'react'
-import fs from 'fs'
-import { applyConfig, configFile, loadConfig, parseConfigText, writeConfig, DEFAULT_CONFIG } from './lib/config'
+import { applyConfig, loadConfig, parseConfigText, writeConfig, DEFAULT_CONFIG } from './lib/config'
 import { Menu, Modal } from './components/overlays'
 import { setLanguage, t } from './lib/i18n'
 
@@ -39,6 +38,8 @@ export function ConfigProvider ({ initial, children }) {
   const [config, setConfig] = useState(initial)
   setLanguage(config.language) // idempotent; must run before children render
   const lastText = useRef('')
+  const current = useRef(initial)
+  const writes = useRef(Promise.resolve())
   useEffect(() => { applyConfig(config) }, [config])
   useEffect(() => {
     const mq = matchMedia('(prefers-color-scheme: dark)')
@@ -47,36 +48,34 @@ export function ConfigProvider ({ initial, children }) {
     return () => mq.removeEventListener('change', f)
   }, [config])
 
-  // live reload when the file changes on disk
   useEffect(() => {
-    let timer
-    let watcher
-    const read = () => {
+    let active = true
+    let reading = false
+    const refresh = async () => {
+      if (reading) return
+      reading = true
       try {
-        const text = fs.readFileSync(configFile(), 'utf8')
-        if (text === lastText.current) return
-        lastText.current = text
-        setConfig(parseConfigText(text))
-      } catch { /* half-written JSON while editing: ignore */ }
+        await writes.current
+        const text = await window.nbb.config()
+        if (active && text !== null && text !== lastText.current) {
+          current.current = parseConfigText(text)
+          lastText.current = text
+          setConfig(current.current)
+        }
+      } catch (error) { console.warn(error.message) } finally { reading = false }
     }
-    try {
-      lastText.current = fs.readFileSync(configFile(), 'utf8')
-      watcher = fs.watch(configFile(), () => { clearTimeout(timer); timer = setTimeout(read, 250) })
-      watcher.on('error', () => {})
-    } catch {}
-    return () => { clearTimeout(timer); watcher && watcher.close() }
+    const timer = setInterval(refresh, 1000)
+    return () => { active = false; clearInterval(timer) }
   }, [])
 
-  const update = useCallback(patch => {
-    setConfig(prev => {
-      const next = { ...prev, ...patch }
-      if (patch.colors) next.colors = { ...prev.colors, ...patch.colors }
-      lastText.current = writeConfig(next)
-      return next
-    })
+  const persist = useCallback(next => {
+    current.current = next
+    setConfig(next)
+    writes.current = writes.current.then(async () => { lastText.current = await writeConfig(next) }).catch(console.error)
   }, [])
-  const reset = useCallback(() => { const c = JSON.parse(JSON.stringify(DEFAULT_CONFIG)); lastText.current = writeConfig(c); setConfig(c) }, [])
-  return <ConfigCtx.Provider value={{ config, update, reset, reload: () => { lastText.current = ''; setConfig(loadConfig()) } }}>{children}</ConfigCtx.Provider>
+  const update = useCallback(patch => persist({ ...current.current, ...patch }), [persist])
+  const reset = useCallback(() => persist(JSON.parse(JSON.stringify(DEFAULT_CONFIG))), [persist])
+  return <ConfigCtx.Provider value={{ config, update, reset, reload: () => loadConfig().then(next => { current.current = next; setConfig(next) }).catch(console.error) }}>{children}</ConfigCtx.Provider>
 }
 
 // ---------- i18n: components that call useT() re-render when the language changes ----------

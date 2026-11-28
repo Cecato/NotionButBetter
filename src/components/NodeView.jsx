@@ -30,7 +30,7 @@ function Head ({ ws, node, pickIcon, focus, clearFocus }) {
   return (
     <div className="phead">
       <button className="bigico" onClick={e => pickIcon(e.clientX, e.clientY, node.id)}>{node.icon}</button>
-      <input ref={ref} id="title-input" placeholder={t('node.titlePh')} value={val} onChange={e => { setVal(e.target.value); ws.setNode(node.id, 'title', e.target.value) }} />
+      <input ref={ref} id="title-input" maxLength={4096} onBlur={() => setVal(ws.nodeData(node.id)?.title || '')} placeholder={t('node.titlePh')} value={val} onChange={e => { setVal(e.target.value); ws.setNode(node.id, 'title', e.target.value) }} />
     </div>
   )
 }

@@ -1,7 +1,6 @@
 // Settings tab. The controls are GENERATED from CONFIG_FIELDS (src/lib/config.js).
 import React, { useEffect, useState } from 'react'
-import { clipboard } from 'electron'
-import { A, COLORS, saveSettings, reveal } from '../lib/appdata'
+import { A, COLORS, saveProfile } from '../lib/appdata'
 import { CONFIG_FIELDS, COLOR_TOKENS, DEFAULT_CONFIG, aiPrompt, configFile } from '../lib/config'
 import { useConfig, useForce, useT, useUI } from '../hooks'
 import ProjectFile from './ProjectFile'
@@ -35,7 +34,7 @@ export default function Settings ({ ws, onBack }) {
   useEffect(() => setCss(config.customCss), [config.customCss])
   const themeNow = document.documentElement.dataset.theme
 
-  const setProfile = patch => { Object.assign(profile, patch); saveSettings(); ws && ws.updateProfile(); force() }
+  const setProfile = patch => { Object.assign(profile, patch); saveProfile().catch(error => ui.toast(error.message)); ws && ws.updateProfile(); force() }
 
   return (
     <div className="settings">
@@ -48,13 +47,13 @@ export default function Settings ({ ws, onBack }) {
           <h3>{t('set.projectsFolder')}</h3>
           <div className="dim small" style={{ marginBottom: 8 }}>{t('set.projectsFolderHint')}</div>
           <div className="code">{A.projectsDir}</div>
-          <button className="btn" onClick={() => reveal(A.projectsDir)}>{t('set.openFolder')}</button>
+          <button className="btn" onClick={() => window.nbb.revealProjects().catch(error => ui.toast(error.message))}>{t('set.openFolder')}</button>
         </div>
       )}
 
       <div className="card">
         <h3>{t('set.profile')}</h3>
-        <Row label={t('set.yourName')}><input className="field" value={profile.name} onChange={e => setProfile({ name: e.target.value })} /></Row>
+        <Row label={t('set.yourName')}><input className="field" maxLength={160} value={profile.name} onChange={e => setProfile({ name: e.target.value })} /></Row>
         <Row label={t('set.yourColor')}>
           <div className="swatches">{COLORS.map(c => <button key={c} className={c === profile.color ? 'on' : ''} style={{ background: c }} onClick={() => setProfile({ color: c })} />)}</div>
         </Row>
@@ -93,8 +92,8 @@ export default function Settings ({ ws, onBack }) {
         <div className="dim small" style={{ marginBottom: 10 }}>{t('set.advHint')}</div>
         <div className="code" style={{ fontSize: 12 }}>{configFile()}</div>
         <div className="row" style={{ flexWrap: 'wrap', marginBottom: 14 }}>
-          <button className="btn" onClick={() => reveal(configFile())}>{t('set.showConfig')}</button>
-          <button className="btn primary" onClick={() => { clipboard.writeText(aiPrompt()); ui.toast(t('set.aiCopied')) }}>{t('set.aiPrompt')}</button>
+          <button className="btn" onClick={() => window.nbb.revealConfig().catch(error => ui.toast(error.message))}>{t('set.showConfig')}</button>
+          <button className="btn primary" onClick={() => { window.nbb.copy(aiPrompt()).then(() => ui.toast(t('set.aiCopied'))).catch(error => ui.toast(error.message)) }}>{t('set.aiPrompt')}</button>
           <button className="btn danger" onClick={() => { if (confirm(t('set.resetConfirm'))) reset() }}>{t('set.reset')}</button>
         </div>
         <div className="lbl" style={{ fontWeight: 500, marginBottom: 6 }}>{t('set.customCss')}</div>

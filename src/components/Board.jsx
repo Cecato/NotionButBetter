@@ -138,7 +138,7 @@ function TaskModal ({ ws, id, close }) {
   if (!t) return null
   const members = []; ws.members.forEach((v, k) => members.push([k, v.name]))
   return <>
-    <input className="tin" autoFocus placeholder={tr('task.titlePh')} value={title} onChange={e => { setTitle(e.target.value); ws.setTask(id, 'title', e.target.value) }} />
+    <input className="tin" maxLength={4096} autoFocus placeholder={tr('task.titlePh')} value={title} onChange={e => { setTitle(e.target.value); ws.setTask(id, 'title', e.target.value) }} />
     <div className="props">
       <label>{tr('board.colStatus')}</label>
       <select value={t.status} onChange={e => ws.setTask(id, 'status', e.target.value)}>{STATUSES.map(s => <option key={s.id} value={s.id}>{tr(s.key)}</option>)}</select>

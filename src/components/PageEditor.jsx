@@ -1,9 +1,10 @@
 // Block page editor (text, headings, list, to-do, quote, code) with collaborative editing.
-// Data: ws.blocks(pageId) = Y.Array of Y.Map { id, type, checked, text: Y.Text }
-import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+// The workspace presents stable Yjs block objects in display order.
+import React, { useEffect, useLayoutEffect, useRef } from 'react'
 import { LOCAL } from '../lib/workspace'
 import { useForce, useT, useUI } from '../hooks'
 import YTextarea from './YTextarea'
+import Attachments from './Attachments'
 
 // [type, i18n label key]
 export const BLOCK_TYPES = [
@@ -14,12 +15,13 @@ export const BLOCK_TYPES = [
 const MD = [['### ', 'h3'], ['## ', 'h2'], ['# ', 'h1'], ['- ', 'bullet'], ['* ', 'bullet'], ['[] ', 'todo'], ['> ', 'quote'], ['```', 'code']]
 
 export default function PageEditor ({ ws, pageId }) {
-  const arr = useMemo(() => ws.blocks(pageId), [ws, pageId])
   const force = useForce()
-  const refs = useRef(new Map()) // blockId -> textarea
-  const pending = useRef(null) // focus to apply after the next render
-  useEffect(() => { arr.observe(force); return () => arr.unobserve(force) }, [arr])
-  useEffect(() => { if (!arr.length) ws.addBlock(pageId, 0) }, [arr, arr.length])
+  const refs = useRef(new Map())
+  const pending = useRef(null)
+  useEffect(() => { ws.on('change', force); return () => ws.off('change', force) }, [ws])
+  const items = ws.blockItems(pageId).map(item => item.block)
+  const arr = { length: items.length, get: i => items[i], toArray: () => items }
+  useEffect(() => { if (!ws.blockItems(pageId).length) ws.addBlock(pageId, 0) }, [ws, pageId, arr.length])
   useLayoutEffect(() => {
     const p = pending.current; if (!p) return
     const ta = refs.current.get(p.id); if (!ta) return
@@ -30,21 +32,17 @@ export default function PageEditor ({ ws, pageId }) {
     ws, arr, pageId, refs,
     idx: m => arr.toArray().indexOf(m),
     focusBlock (i, where) {
-      const m = arr.get(i); if (!m) return
+      const m = ws.blockItems(pageId)[i]?.block; if (!m) return
       const id = m.get('id'); const ta = refs.current.get(id)
       if (ta) { const t = m.get('text').toString(); if (ta.value !== t) { ta.value = t; ta.dispatchEvent(new Event('autosize')) } placeCaret(ta, where) } else pending.current = { id, where }
     },
     move (m, d) {
       const i = api.idx(m); const j = i + d
       if (j < 0 || j >= arr.length) return
-      const text = m.get('text').toString(); const type = m.get('type'); const ck = m.get('checked')
-      ws.doc.transact(() => { arr.delete(i, 1) }, LOCAL)
-      const nm = ws.addBlock(pageId, j, type, text)
-      if (ck) ws.doc.transact(() => nm.set('checked', true), LOCAL)
-      pending.current = { id: nm.get('id'), where: 'end' }
+      ws.moveBlock(pageId, m, j)
+      pending.current = { id: m.get('id'), where: 'end' }
     }
   }
-  const items = arr.toArray()
   return (
     <div>
       <div className="blocks">{items.map(m => <Block key={m.get('id')} m={m} api={api} />)}</div>
@@ -53,6 +51,7 @@ export default function PageEditor ({ ws, pageId }) {
         if (last && last.get('type') === 'text' && !last.get('text').length) api.focusBlock(its.length - 1, 'end')
         else { ws.addBlock(pageId, its.length, 'text', ''); api.focusBlock(its.length, 'end') }
       }} />
+      <Attachments ws={ws} pageId={pageId} />
     </div>
   )
 }
@@ -105,7 +104,7 @@ function Block ({ m, api }) {
       if (type !== 'text') { ev.preventDefault(); setType('text') } else if (i > 0) {
         ev.preventDefault()
         const pt = arr.get(i - 1).get('text'); const plen = pt.length
-        ws.doc.transact(() => { if (ytext.length) pt.insert(plen, ytext.toString()); arr.delete(i, 1) }, LOCAL)
+        ws.doc.transact(() => { if (ytext.length) pt.insert(plen, ytext.toString()); ws.removeBlock(pageId, i) }, LOCAL)
         api.focusBlock(i - 1, plen)
       }
     } else if (ev.key === 'ArrowUp' && ta.selectionStart === 0 && i > 0 && !ev.shiftKey) { ev.preventDefault(); api.focusBlock(i - 1, 'end') }
@@ -117,12 +116,11 @@ function Block ({ m, api }) {
   }
 
   const handleMenu = e => {
-    const i = api.idx(m)
     ui.showMenu(e.clientX, e.clientY, [
       ...BLOCK_TYPES.map(([bt, l]) => ({ label: t(l), run: () => setType(bt) })), '-',
       { label: t('block.up'), run: () => api.move(m, -1) },
       { label: t('block.down'), run: () => api.move(m, 1) },
-      { label: t('block.delete'), danger: true, run: () => { ws.removeBlock(pageId, i); if (!arr.length) ws.addBlock(pageId, 0) } }
+      { label: t('block.delete'), danger: true, run: () => { const index = ws.blockItems(pageId).findIndex(item => item.block === m); ws.removeBlock(pageId, index) } }
     ])
   }
 

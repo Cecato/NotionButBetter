@@ -1,8 +1,7 @@
 // Workspace screen: sidebar (people + tree) + top bar + content of the open item (or Settings).
 import React, { useEffect, useState } from 'react'
-import fs from 'fs'
-import { clipboard } from 'electron'
-import { A, saveSettings, ensureFileName } from '../lib/appdata'
+import { A } from '../lib/appdata'
+import Team from './Team'
 import { useConfig, useT, useUI, useWsEvent } from '../hooks'
 import { Avatar, IconPickerContent } from './overlays'
 import Tree from './Tree'
@@ -13,8 +12,9 @@ export default function Shell ({ ws, onLeave }) {
   const t = useT()
   const ui = useUI()
   const { config } = useConfig()
-  useWsEvent(ws, ['tree', 'awareness', 'peers', 'members', 'meta'])
+  useWsEvent(ws, ['tree', 'status', 'members', 'meta'])
   const pid = ws.project.id
+  useEffect(() => { if (ws.meta.get('name')) ws.project.name = ws.name }, [ws, ws.name])
   const [current, setCurrent] = useState(() => localStorage.getItem('cur:' + pid))
   const [expanded, setExpanded] = useState(() => { try { return new Set(JSON.parse(localStorage.getItem('exp:' + pid) || '[]')) } catch { return new Set() } })
   const [view, setView] = useState('node') // 'node' | 'settings'
@@ -32,28 +32,6 @@ export default function Shell ({ ws, onLeave }) {
   useEffect(() => {
     if (!node) { const first = ws.children(null)[0]; if (first) select(first.id); else ws.setPage(null) } else ws.setPage(current)
   })
-
-  // debugging hook: window.__ws in the console / via CDP
-  useEffect(() => { window.__ws = ws; return () => { delete window.__ws } }, [ws])
-
-  // save on close, file toasts, rename the default file once the real project name arrives
-  useEffect(() => {
-    const onUnload = () => ws.saveNow()
-    const onMerged = () => ui.toast(t('toast.fileMerged'))
-    const onErr = () => ui.toast(t('toast.saveError', { error: ws.saveError }))
-    const onMeta = () => {
-      const nm = ws.meta.get('name'); const p = ws.project
-      if (nm && p.name !== nm) { p.name = nm; saveSettings() }
-      if (nm && p.unnamed) {
-        const old = p.file; const tmp = { id: p.id, name: nm }
-        ensureFileName(tmp)
-        try { ws.moveFileTo(tmp.file); try { fs.unlinkSync(old) } catch {} delete p.unnamed; saveSettings() } catch (e) { console.error(e) }
-      }
-    }
-    window.addEventListener('beforeunload', onUnload)
-    ws.on('fileMerged', onMerged); ws.on('saveError', onErr); ws.on('meta', onMeta); onMeta()
-    return () => { window.removeEventListener('beforeunload', onUnload); ws.off('fileMerged', onMerged); ws.off('saveError', onErr); ws.off('meta', onMeta) }
-  }, [ws])
 
   const createNode = (type, parent) => {
     const id = ws.addNode({ type, parent })
@@ -90,7 +68,7 @@ export default function Shell ({ ws, onLeave }) {
     <div className="ws">
       <Sidebar {...ctx} onLeave={onLeave} onSettings={() => setView('settings')} settingsOpen={view === 'settings'} />
       <div className="mainwrap">
-        <Topbar ws={ws} node={view === 'node' ? node : null} select={select} onInvite={() => ui.openModal(close => <InviteModal ws={ws} close={close} />)} />
+        <Topbar ws={ws} node={view === 'node' ? node : null} select={select} onInvite={() => ui.openModal(close => <Team ws={ws} close={close} />)} />
         <div className="main">
           {view === 'settings'
             ? <Settings ws={ws} onBack={() => setView('node')} />
@@ -145,7 +123,7 @@ function Sidebar ({ ws, onLeave, onSettings, settingsOpen, createNode, newMenu, 
 function Topbar ({ ws, node, select, onInvite }) {
   const t = useT()
   const online = ws.online
-  const n = ws.peerCount
+  const n = ws.status.connections
   const crumbs = []
   let c = node; let g = 0
   while (c && g++ < 50) { crumbs.unshift(c); c = c.parent ? ws.nodeData(c.parent) : null }
@@ -160,26 +138,11 @@ function Topbar ({ ws, node, select, onInvite }) {
         ))}
       </div>
       <div className="presence">{online.map(u => <Avatar key={u.id} user={u} />)}</div>
-      <div className="status" title={n ? t('status.tipOn') : t('status.tipOff')}>
-        <i className={n ? 'on' : ''} /><span>{n ? t('status.online', { n: online.length || n }) : (ws.netReady ? t('status.waiting') : t('status.connecting'))}</span>
+      <div className="status" title={ws.saveError || ws.status.error || (n ? t('status.tipOn') : t('status.tipOff'))}>
+        <i className={n ? 'on' : ''} /><span>{t('secure.state.' + ws.status.state)}</span>
+        {(ws.saveError || ws.status.error) && <span role="alert" aria-label={t('secure.error')}>?</span>}
       </div>
-      <button className="btn primary" onClick={onInvite}>{t('btn.invite')}</button>
+      <button className="btn primary" onClick={onInvite}>{t('secure.team')}</button>
     </div>
   )
-}
-
-function InviteModal ({ ws, close }) {
-  const t = useT()
-  const ui = useUI()
-  const code = 'nbb-' + ws.project.key
-  return <>
-    <h2>{t('invite.title')}</h2>
-    <div className="dim">{t('invite.text')}</div>
-    <div className="code">{code}</div>
-    <div className="row">
-      <button className="btn primary" onClick={() => { clipboard.writeText(code); ui.toast(t('invite.copied')) }}>{t('invite.copy')}</button>
-      <button className="btn" onClick={close}>{t('common.close')}</button>
-    </div>
-    <p className="dim small">{t('invite.warn')}</p>
-  </>
 }
