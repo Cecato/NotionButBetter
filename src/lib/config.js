@@ -12,12 +12,12 @@ import { LANGUAGES } from './i18n'
 export const DEFAULT_CONFIG = {
   language: 'auto', // 'auto' (system language) | 'en' | 'pt' | 'es' | 'fr' | 'de' | 'it' | 'zh' | 'ja'
   theme: 'light', // 'dark' | 'light' | 'system'
-  accentColor: '#366d91',
+  accentColor: '#35695c',
   fontSize: 14, // px, general interface
   fontFamily: '', // empty = Segoe UI. e.g. "Inter, sans-serif"
   density: 'comfortable', // 'comfortable' | 'compact'
-  sidebarWidth: 280, // px
-  pageWidth: 820, // px, max width of page text
+  sidebarWidth: 252, // px
+  pageWidth: 720, // px, max width of page text
   editorFontSize: 16, // px, block text
   showPeopleSection: true,
   confirmDelete: true,

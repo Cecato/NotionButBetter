@@ -26,7 +26,7 @@ export default function Tree ({ ws, online, current, select, expanded, setExp, n
       rows.push(
         <div key={n.id} draggable
           className={'trow' + (n.id === current ? ' sel' : '') + (hint && hint.id === n.id ? ' drop-' + hint.zone : '')}
-          style={{ paddingLeft: 6 + depth * 16 }}
+          style={{ '--tree-depth': depth }}
           onClick={() => { select(n.id); if (n.type === 'folder' && kids.length) setExp(s => s.add(n.id)) }}
           onContextMenu={e => { e.preventDefault(); nodeMenu(e.clientX, e.clientY, n) }}
           onDragStart={e => { dragId.current = n.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', n.id) }}
@@ -45,13 +45,14 @@ export default function Tree ({ ws, online, current, select, expanded, setExp, n
             ws.moveNode(d, n.id, z)
             if (z === 'inside') setExp(s => s.add(n.id))
           }}>
-          <span className="chev" onClick={e => { e.stopPropagation(); setExp(s => (s.has(n.id) ? s.delete(n.id) : s.add(n.id))) }}>{kids.length ? (open ? <ChevronDown size={12} /> : <ChevronRight size={12} />) : ''}</span>
-          <span className="ico" onClick={e => { e.stopPropagation(); pickIcon(e.clientX, e.clientY, n.id) }}>{n.icon}</span>
-          <span className="tt">{n.title || t('common.untitled')}</span>
+          {kids.length ? <button className="chev" aria-expanded={open} aria-label={t(open ? 'visual.collapse' : 'visual.expand') + ': ' + n.title}
+            onClick={e => { e.stopPropagation(); setExp(s => (s.has(n.id) ? s.delete(n.id) : s.add(n.id))) }}>{open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}</button> : <span className="chev" />}
+          <button className="ico" title={t('menu.icon')} onClick={e => { e.stopPropagation(); pickIcon(e.clientX, e.clientY, n.id) }}>{n.icon}</button>
+          <button className="tt" aria-current={n.id === current ? 'page' : undefined}>{n.title || t('common.untitled')}</button>
           <span className="dots">{here.map(u => <span key={u.id} className="dot" style={{ background: u.color }} title={u.name} />)}</span>
           <span className="acts">
-            {!leaf && <button title={t('tree.newInside')} onClick={e => { e.stopPropagation(); newMenu(e.clientX, e.clientY, n.id) }}><Plus size={14} /></button>}
-            <button title={t('tree.options')} onClick={e => { e.stopPropagation(); nodeMenu(e.clientX, e.clientY, n) }}><MoreHorizontal size={14} /></button>
+            {!leaf && <button title={t('tree.newInside')} onClick={e => { e.stopPropagation(); newMenu(e.currentTarget.getBoundingClientRect().left, e.currentTarget.getBoundingClientRect().bottom, n.id) }}><Plus size={14} /></button>}
+            <button title={t('tree.options')} onClick={e => { e.stopPropagation(); const bounds = e.currentTarget.getBoundingClientRect(); nodeMenu(bounds.left, bounds.bottom, n) }}><MoreHorizontal size={14} /></button>
           </span>
         </div>
       )

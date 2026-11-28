@@ -1,11 +1,15 @@
 // Settings tab. The controls are GENERATED from CONFIG_FIELDS (src/lib/config.js).
 import React, { useEffect, useState } from 'react'
+import { ArrowLeft, Database, Languages, Palette, SlidersHorizontal, UserRound, Wrench } from 'lucide-react'
 import { A, COLORS, saveProfile } from '../lib/appdata'
 import { CONFIG_FIELDS, COLOR_TOKENS, DEFAULT_CONFIG, aiPrompt, configFile } from '../lib/config'
 import { useConfig, useForce, useT, useUI } from '../hooks'
 import ProjectFile from './ProjectFile'
 
-const SECTION_ICONS = { 'sec.language': '🌐', 'sec.appearance': '🎨', 'sec.layout': '📐', 'sec.editor': '✏️', 'sec.behavior': '🧭' }
+const SETTINGS_GROUPS = [
+  ['set.profile', UserRound], ['sec.appearance', Palette], ['sec.language', Languages],
+  ['sec.behavior', SlidersHorizontal], ['pf.title', Database], ['set.advanced', Wrench]
+]
 const ACCENTS = ['#366d91', '#4a9eff', '#7c6cff', '#e5584f', '#f2994a', '#4caf7d', '#e255a1', '#14b8a6', '#8b8b8b']
 
 function Row ({ label, children }) {
@@ -29,7 +33,8 @@ export default function Settings ({ ws, onBack }) {
   const { config, update, reset } = useConfig()
   const force = useForce()
   const profile = A.settings.profile
-  const sections = [...new Set(CONFIG_FIELDS.map(f => f.section))]
+  const [section, setSection] = useState('set.profile')
+  const appearance = ['sec.appearance', 'sec.layout', 'sec.editor']
   const [css, setCss] = useState(config.customCss)
   useEffect(() => setCss(config.customCss), [config.customCss])
   const themeNow = document.documentElement.dataset.theme
@@ -38,40 +43,41 @@ export default function Settings ({ ws, onBack }) {
 
   return (
     <div className="settings">
-      {onBack && <button className="back" onClick={onBack}>{t('set.back')}</button>}
-      <h1>{t('set.title')}</h1>
-      <div className="dim" style={{ marginBottom: 20 }}>{t('set.intro')}</div>
-
-      {ws ? <ProjectFile ws={ws} /> : (
+      <nav className="settings-nav" aria-label={t('set.title')}>
+        {onBack && <button className="back" onClick={onBack}><ArrowLeft />{t('set.back').replace(/^\P{L}+/u, '')}</button>}
+        {SETTINGS_GROUPS.map(([id, Icon]) => <button key={id} aria-current={id === section} onClick={() => setSection(id)}><Icon />{t(id).replace(/^\P{L}+/u, '')}</button>)}
+      </nav>
+      <section className="settings-panel">
+        <h1>{t(section).replace(/^\P{L}+/u, '')}</h1>
+        {section === 'pf.title' && (ws ? <ProjectFile ws={ws} /> : (
         <div className="card">
           <h3>{t('set.projectsFolder')}</h3>
           <div className="dim small" style={{ marginBottom: 8 }}>{t('set.projectsFolderHint')}</div>
           <div className="code">{A.projectsDir}</div>
           <button className="btn" onClick={() => window.nbb.revealProjects().catch(error => ui.toast(error.message))}>{t('set.openFolder')}</button>
         </div>
-      )}
+      ))}
 
-      <div className="card">
-        <h3>{t('set.profile')}</h3>
-        <Row label={t('set.yourName')}><input className="field" maxLength={160} value={profile.name} onChange={e => setProfile({ name: e.target.value })} /></Row>
+      {section === 'set.profile' && <div className="card">
+        <Row label={t('set.yourName')}><input className="field" maxLength={160} aria-label={t('set.yourName')} value={profile.name} onChange={e => setProfile({ name: e.target.value })} /></Row>
         <Row label={t('set.yourColor')}>
-          <div className="swatches">{COLORS.map(c => <button key={c} className={c === profile.color ? 'on' : ''} style={{ background: c }} onClick={() => setProfile({ color: c })} />)}</div>
+          <div className="swatches">{COLORS.map(c => <button key={c} title={c} aria-label={c} aria-pressed={c === profile.color} className={c === profile.color ? 'on' : ''} style={{ background: c }} onClick={() => setProfile({ color: c })} />)}</div>
         </Row>
-      </div>
+      </div>}
 
-      {sections.map(sec => (
+      {(section === 'sec.appearance' ? appearance : [section]).filter(sec => CONFIG_FIELDS.some(f => f.section === sec)).map(sec => (
         <div className="card" key={sec}>
-          <h3>{SECTION_ICONS[sec] || '•'} {t(sec)}</h3>
+          {sec !== section && <h3>{t(sec)}</h3>}
           {CONFIG_FIELDS.filter(f => f.section === sec).map(f => (
             <Row key={f.key} label={t(f.label)}>
-              {f.key === 'accentColor' && <div className="swatches">{ACCENTS.map(c => <button key={c} className={c.toLowerCase() === config.accentColor.toLowerCase() ? 'on' : ''} style={{ background: c }} onClick={() => update({ accentColor: c })} />)}</div>}
+              {f.key === 'accentColor' && <div className="swatches">{ACCENTS.map(c => <button key={c} title={c} aria-label={c} aria-pressed={c.toLowerCase() === config.accentColor.toLowerCase()} className={c.toLowerCase() === config.accentColor.toLowerCase() ? 'on' : ''} style={{ background: c }} onClick={() => update({ accentColor: c })} />)}</div>}
               <Field f={f} value={config[f.key]} onChange={v => update({ [f.key]: v })} />
             </Row>
           ))}
         </div>
       ))}
 
-      <div className="card">
+      {section === 'sec.appearance' && <div className="card">
         <h3>{t('set.colors', { theme: t(themeNow === 'dark' ? 'set.themeDark' : 'set.themeLight') })}</h3>
         <div className="dim small" style={{ marginBottom: 8 }}>{t('set.colorsHint')}</div>
         {COLOR_TOKENS.map(tok => {
@@ -85,10 +91,9 @@ export default function Settings ({ ws, onBack }) {
             </Row>
           )
         })}
-      </div>
+      </div>}
 
-      <div className="card">
-        <h3>{t('set.advanced')}</h3>
+      {section === 'set.advanced' && <div className="card">
         <div className="dim small" style={{ marginBottom: 10 }}>{t('set.advHint')}</div>
         <div className="code" style={{ fontSize: 12 }}>{configFile()}</div>
         <div className="row" style={{ flexWrap: 'wrap', marginBottom: 14 }}>
@@ -100,8 +105,9 @@ export default function Settings ({ ws, onBack }) {
         <textarea className="cssbox" spellCheck={false} value={css} placeholder={'.trow { font-size: 15px }\n.btn { border-radius: 10px }'}
           onChange={e => setCss(e.target.value)} onBlur={() => css !== config.customCss && update({ customCss: css })} />
         <div className="dim small">{t('set.cssHint')}</div>
-      </div>
-      <div className="dim small">{t('set.factory', { n: Object.keys(DEFAULT_CONFIG).length })}</div>
+      <p className="dim small">{t('set.factory', { n: Object.keys(DEFAULT_CONFIG).length })}</p>
+      </div>}
+      </section>
     </div>
   )
 }

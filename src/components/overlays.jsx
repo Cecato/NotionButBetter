@@ -6,23 +6,34 @@ export const EMOJIS = '📁 📂 📄 📝 📜 📚 📌 🎮 🕹️ 👾 🎯
 // Floating menu. items: { label, run, danger } | '-'. `extra` = React content above the items.
 export function Menu ({ x, y, items, extra, onClose }) {
   const ref = useRef()
+  const previousFocus = useRef(document.activeElement)
   const [pos, setPos] = useState({ left: x, top: y })
   useLayoutEffect(() => {
     const r = ref.current.getBoundingClientRect()
     setPos({ left: Math.max(4, Math.min(x, innerWidth - r.width - 4)), top: Math.max(4, Math.min(y, innerHeight - r.height - 4)) })
-  }, [x, y])
+    if (!extra) ref.current.querySelector('button')?.focus()
+  }, [x, y, extra])
   useEffect(() => {
     const down = e => { if (ref.current && !ref.current.contains(e.target)) onClose() }
-    const key = e => { if (e.key === 'Escape') onClose() }
+    const key = e => {
+      if (e.key === 'Escape') { e.stopPropagation(); onClose(); previousFocus.current?.focus() }
+      if (!extra && ['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
+        e.preventDefault()
+        const rows = [...ref.current.querySelectorAll('button')]
+        const at = rows.indexOf(document.activeElement)
+        const next = e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1 : (at + (e.key === 'ArrowDown' ? 1 : rows.length - 1)) % rows.length
+        rows[next]?.focus()
+      }
+    }
     document.addEventListener('mousedown', down, true); document.addEventListener('keydown', key, true)
     return () => { document.removeEventListener('mousedown', down, true); document.removeEventListener('keydown', key, true) }
   }, [])
   return (
-    <div className="menu" ref={ref} style={pos}>
+    <div className="menu" role={extra ? undefined : 'menu'} ref={ref} style={pos}>
       {extra}
       {items.map((it, i) => it === '-'
-        ? <hr key={i} />
-        : <button key={i} className={it.danger ? 'danger' : ''} onClick={() => { onClose(); it.run() }}>{it.label}</button>)}
+        ? <hr role="separator" key={i} />
+        : <button key={i} role={extra ? undefined : 'menuitem'} className={it.danger ? 'danger' : ''} onClick={() => { onClose(); previousFocus.current?.focus(); it.run() }}>{it.label}</button>)}
     </div>
   )
 }
@@ -38,22 +49,37 @@ export function IconPickerContent ({ onPick }) {
   )
 }
 
-export function Modal ({ onClose, children }) {
+export function Modal ({ active, trigger, onClose, children }) {
+  const panel = useRef()
   useEffect(() => {
-    const esc = e => { if (e.key === 'Escape') onClose() }
+    if (!active) return
+    const current = document.activeElement
+    const heading = panel.current.querySelector('h2, h3')
+    if (heading?.textContent) panel.current.setAttribute('aria-label', heading.textContent)
+    if (!panel.current.contains(current)) panel.current.focus()
+    const esc = e => {
+      if (e.key === 'Escape') { e.preventDefault(); onClose(); return }
+      if (e.key !== 'Tab' || document.querySelector('.menu')) return
+      const fields = [...panel.current.querySelectorAll('button, input, select, textarea, summary, [tabindex="0"]')]
+        .filter(el => !el.disabled && el.getClientRects().length)
+      const first = fields[0]; const last = fields.at(-1)
+      if (!first) { e.preventDefault(); return }
+      if (e.shiftKey && (document.activeElement === first || document.activeElement === panel.current)) { e.preventDefault(); last.focus() }
+      if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
+    }
     document.addEventListener('keydown', esc)
-    return () => document.removeEventListener('keydown', esc)
-  }, [])
+    return () => { document.removeEventListener('keydown', esc); if (!panel.current && trigger?.isConnected) trigger.focus() }
+  }, [active, trigger])
   return (
-    <div className="overlay" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
-      <div className="modal">{children(onClose)}</div>
+    <div className="overlay" inert={!active} onMouseDown={e => { if (active && e.target === e.currentTarget) onClose() }}>
+      <div className="modal" ref={panel} tabIndex={-1} role="dialog" aria-modal={active} aria-label={t('tree.options')}>{children(onClose)}</div>
     </div>
   )
 }
 
 export function Avatar ({ user, size, outline }) {
-  const st = { background: user.color }
+  const st = { background: user.color || 'var(--tag4)' }
   if (size) { st.width = size; st.height = size }
-  if (outline) st.outline = '2px solid #fff4'
+  if (outline) st.outline = '2px solid var(--bg)'
   return <span className="av" title={user.name} style={st}>{(user.name || '?').trim().charAt(0).toUpperCase()}</span>
 }
