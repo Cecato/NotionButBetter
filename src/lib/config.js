@@ -6,8 +6,6 @@
 // - To ADD a new setting: 1) put it in DEFAULT_CONFIG, 2) describe it in CONFIG_FIELDS
 //   (the Settings screen is generated from there), 3) apply it in applyConfig() or read it with useConfig().
 //   Labels are i18n keys: add them to every file in src/locales/.
-import fs from 'fs'
-import path from 'path'
 import { A } from './appdata'
 import { LANGUAGES } from './i18n'
 
@@ -53,7 +51,7 @@ export const CONFIG_FIELDS = [
 
 export const COLOR_TOKENS = ['bg', 'bg2', 'bg3', 'hover', 'hover2', 'line', 'text', 'dim', 'sel', 'danger']
 
-export const configFile = () => path.join(A.dataDir, 'config.json')
+export const configFile = () => A.configFile
 
 // validates a raw object against DEFAULT_CONFIG / CONFIG_FIELDS; always returns a complete, valid config
 function sanitize (raw) {
@@ -73,18 +71,18 @@ function sanitize (raw) {
   return out
 }
 
-export function loadConfig () {
-  let raw = null
-  try { raw = JSON.parse(fs.readFileSync(configFile(), 'utf8')) } catch {}
-  const cfg = sanitize(raw)
-  if (!raw) writeConfig(cfg) // create the file on first run so it is discoverable
-  return cfg
+export async function loadConfig () {
+  const text = await window.nbb.config()
+  if (text !== null) {
+    try { return parseConfigText(text) } catch (e) { console.warn(e.message); return sanitize(null) }
+  }
+  await writeConfig(DEFAULT_CONFIG)
+  return sanitize(null)
 }
 
-export function writeConfig (cfg) {
-  const body = { _readme: 'Edit freely; the app reloads on save. See src/lib/config.js (DEFAULT_CONFIG / CONFIG_FIELDS) and CLAUDE.md.', ...cfg }
-  const text = JSON.stringify(body, null, 2)
-  fs.writeFileSync(configFile(), text)
+export async function writeConfig (cfg) {
+  const text = JSON.stringify({ _readme: "Edit this file to customize NotionButBetter.", ...cfg }, null, 2)
+  await window.nbb.writeConfig(text)
   return text
 }
 

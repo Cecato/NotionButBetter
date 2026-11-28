@@ -1,28 +1,9 @@
-// Workspace: Yjs (CRDT) + on-disk persistence (.nbb file) + P2P sync via Hyperswarm (no server of our own)
 import * as Y from 'yjs'
-import * as awarenessProtocol from 'y-protocols/awareness'
-import { fork } from 'child_process'
-import crypto from 'crypto'
-import fs from 'fs'
-import path from 'path'
-import { EventEmitter } from 'events'
 import { t } from './i18n'
+import { effectiveParents } from './placement'
 
 const LOCAL = 'local-origin'
-const MAGIC = Buffer.from('NBB1')
-function wrapNbb (name, key, update) {
-  const header = Buffer.from(JSON.stringify({ v: 1, app: 'notionbutbetter', name, key, saved: new Date().toISOString() }))
-  const len = Buffer.alloc(4); len.writeUInt32BE(header.length)
-  return Buffer.concat([MAGIC, len, header, Buffer.from(update)])
-}
-function encodeNbb (ws) { return wrapNbb(ws.name, ws.project.key, Y.encodeStateAsUpdate(ws.doc)) }
-function decodeNbb (buf) {
-  if (buf.length < 8 || !buf.subarray(0, 4).equals(MAGIC)) throw new Error(t('err.invalidFile'))
-  const hl = buf.readUInt32BE(4)
-  const header = JSON.parse(buf.subarray(8, 8 + hl).toString('utf8'))
-  return { header, update: new Uint8Array(buf.subarray(8 + hl)) }
-}
-const uid = () => crypto.randomBytes(6).toString('hex')
+const uid = () => crypto.randomUUID().replaceAll('-', '')
 
 const STATUSES = [
   { id: 'todo', key: 'status.todo', color: '#8b8b8b' },
@@ -34,53 +15,119 @@ const PRIORITIES = [
   { id: 'low', key: 'prio.low' }, { id: 'mid', key: 'prio.mid' }, { id: 'high', key: 'prio.high' }
 ]
 
-class Workspace extends EventEmitter {
+class Workspace {
   constructor (project, profile) {
-    super()
-    this.project = project // {id, key, name, file}
-    this.profile = profile // {id, name, color}
+    this.project = project
+    this.profile = profile
     this.file = project.file
     this.doc = new Y.Doc()
     this.nodes = this.doc.getMap('nodes')
     this.tasks = this.doc.getMap('tasks')
     this.members = this.doc.getMap('members')
     this.meta = this.doc.getMap('meta')
-    this.comments = this.doc.getMap('comments') // id -> Y.Map {page, author, authorId, body, at, resolved}
-    this.files = this.doc.getMap('files') // id -> Y.Map {name, mime, data: Uint8Array} (covers, attachments)
-    this.peers = new Set()
-    this.awareness = new awarenessProtocol.Awareness(this.doc)
-    this.awareness.setLocalState({ user: { id: profile.id, name: profile.name, color: profile.color }, page: null })
-
-    this._lastHash = null
-    if (fs.existsSync(this.file)) {
-      try { this._mergeFile(true) } catch (e) { console.error('load', e); this.loadError = String(e.message || e) }
-    }
-    this.doc.on('update', (u, origin) => {
-      this._scheduleSave()
-      this._broadcast(1, u, origin)
-    })
-    this.awareness.on('update', ({ added, updated, removed }, origin) => {
-      this._broadcast(2, awarenessProtocol.encodeAwarenessUpdate(this.awareness, added.concat(updated, removed)), origin)
-      this.emit('awareness')
-    })
+    this.attachments = this.doc.getMap('attachments')
+    this.comments = this.doc.getMap('comments')
+    this.files = this.doc.getMap('files')
+    this.fileUrls = new Map()
+    this.events = new Map()
+    this.pending = []
+    this.status = { online: [], transfers: [], available: [], state: 'offline' }
     this.doc.on('afterTransaction', () => this.emit('change'))
-    this.nodes.observeDeep(() => this.emit('tree'))
+    this.nodes.observeDeep(() => { this.parents = null; this.emit('tree') })
     this.members.observe(() => this.emit('members'))
     this.meta.observe(() => this.emit('meta'))
   }
-
+  on (event, listener) {
+    if (!this.events.has(event)) this.events.set(event, new Set())
+    this.events.get(event).add(listener)
+  }
+  off (event, listener) { this.events.get(event)?.delete(listener) }
+  emit (event) { for (const listener of this.events.get(event) || []) listener() }
   get name () { return this.meta.get('name') || this.project.name }
-
-  init (isCreator, template) {
+  get online () { return this.status.online }
+  get lastSaved () { return this.status.lastSaved }
+  get saveError () { return this.localError || this.status.saveError }
+  receive (value) {
+    if (value.status) { this.status = value.status; this.emit('status') }
+    if (value.update) Y.applyUpdate(this.doc, value.update, 'desktop')
+  }
+  async init (isCreator, template) {
+    const buffered = []
+    let opened = false
+    this.unsubscribe = window.nbb.onWorkspace(value => {
+      if (value.id !== this.project.id) return
+      if (opened) this.receive(value); else buffered.push(value)
+    })
+    try {
+      this.receive(await window.nbb.open(this.project.id))
+      for (const value of buffered) this.receive(value)
+      opened = true
+    } catch (e) { this.unsubscribe(); this.doc.destroy(); throw e }
+    this.unsubscribeClosing = window.nbb.onClosing(async id => {
+      if (id !== this.project.id) return
+      try { this.snapshotCurrentPage(); await this.saveNow(); await window.nbb.finishClose(id, true) } catch (e) {
+        await window.nbb.finishClose(id, false).catch(console.error)
+        this.localError = e.message
+        this.emit('status')
+      }
+    })
+    this.doc.on('update', (update, origin) => {
+      if (origin === 'desktop') return
+      this.pending.push(update)
+      this.saveNow().catch(() => {})
+    })
     this.doc.transact(() => {
-      this.members.set(this.profile.id, { name: this.profile.name, color: this.profile.color })
+      this.updateProfile()
       if (isCreator && !this.meta.get('name')) {
         this.meta.set('name', this.project.name)
         this._seed(template)
       }
     }, LOCAL)
-    this.saveNow(); this._watchFile()
-    this._startNet()
+  }
+  saveNow () {
+    if (this.saving) return this.saving
+    if (!this.pending.length) return Promise.resolve()
+    this.saving = this.flush().finally(() => { this.saving = null })
+    return this.saving
+  }
+  async flush () {
+    clearTimeout(this.retry)
+    while (this.pending.length) {
+      const batch = Y.mergeUpdates(this.pending.splice(0))
+      try { this.receive({ status: await window.nbb.update(this.project.id, batch) }) } catch (e) {
+        this.pending.unshift(batch)
+        this.localError = e.message
+        this.emit('status')
+        this.retry = setTimeout(() => this.saveNow().catch(() => {}), 3000)
+        throw e
+      }
+      this.localError = null
+      this.emit('status')
+    }
+  }
+  updateProfile () {
+    const { id, name, color } = this.profile
+    const old = this.members.get(id)
+    if (old?.name !== name || old?.color !== color) this.doc.transact(() => this.members.set(id, { name, color }), LOCAL)
+  }
+  setPage (page) {
+    if (this.page === page) return
+    this.page = page
+    window.nbb.presence(this.project.id, page).catch(console.error)
+  }
+  snapshotCurrentPage () {
+    if (this.page && this.nodeData(this.page)?.type === 'page') this.snapshot(this.page)
+  }
+  async close () {
+    this.snapshotCurrentPage()
+    await this.saveNow()
+    await window.nbb.close(this.project.id)
+    this.closed = true
+    this.unsubscribe()
+    this.unsubscribeClosing()
+    for (const url of this.fileUrls.values()) if (url) URL.revokeObjectURL(url)
+    this.fileUrls.clear()
+    this.doc.destroy()
   }
 
   // Initial content, written in the language active when the project is created.
@@ -99,183 +146,45 @@ class Workspace extends EventEmitter {
       board()
       pg('seed.notes', '📝', docs); pg('seed.meetings', '🗓️', docs)
     }
-    const arr = this.blocks(welcome)
-    arr.delete(0, arr.length)
+    this.removeBlock(welcome, 0)
     const b = (type, key) => this.addBlock(welcome, 1e9, type, t(key))
     b('h1', 'seed.w.h1'); b('text', 'seed.w.p'); b('h2', 'seed.w.h2')
     b('bullet', 'seed.w.b1'); b('bullet', 'seed.w.b2'); b('bullet', 'seed.w.b3'); b('bullet', 'seed.w.b4')
     b('todo', 'seed.w.todo')
   }
 
-  // ---------- persistence (single .nbb file = backup + folder sync) ----------
-  encode () { return encodeNbb(this) }
-  _hash (buf) { return crypto.createHash('sha1').update(buf).digest('hex') }
-  // read the file from disk and merge it into the doc (CRDT: nothing is ever lost)
-  _mergeFile (initial) {
-    const buf = fs.readFileSync(this.file)
-    const h = this._hash(buf)
-    if (!initial && h === this._lastHash) return false
-    const { update } = decodeNbb(buf)
-    Y.applyUpdate(this.doc, update, 'file')
-    this._lastHash = h
-    return true
-  }
-  _scheduleSave () {
-    clearTimeout(this._st)
-    this._st = setTimeout(() => this.saveNow(), 400)
-  }
-  saveNow () {
-    if (this.loadError) return // never overwrite a file we could not read
-    try {
-      fs.mkdirSync(path.dirname(this.file), { recursive: true })
-      const buf = this.encode()
-      const tmp = this.file + '.tmp'
-      fs.writeFileSync(tmp, buf)
-      fs.renameSync(tmp, this.file)
-      this._lastHash = this._hash(buf)
-      this.lastSaved = { at: Date.now(), size: buf.length }
-      this.saveError = null
-      this.emit('saved')
-    } catch (e) { console.error('save', e); this.saveError = String(e.message || e); this.emit('saveError') }
-  }
-  _watchFile () {
-    this._unwatch()
-    try {
-      const dir = path.dirname(this.file); const base = path.basename(this.file)
-      this._watcher = fs.watch(dir, (ev, name) => {
-        if (name && name !== base) return
-        clearTimeout(this._wt)
-        this._wt = setTimeout(() => {
-          try { if (fs.existsSync(this.file) && this._mergeFile(false)) { this.emit('fileMerged'); this.saveNow() } } catch (e) { console.error('watch', e) }
-        }, 600)
-      })
-      this._watcher.on('error', () => {})
-    } catch (e) { console.error('watch', e) }
-  }
-  _unwatch () { if (this._watcher) { try { this._watcher.close() } catch {} this._watcher = null } }
-  // merge a .nbb that came from outside (a friend's backup, etc.)
-  importBuffer (buf) {
-    const { header, update } = decodeNbb(buf)
-    if (header.key && header.key !== this.project.key) throw new Error(t('err.wrongProject'))
-    Y.applyUpdate(this.doc, update, 'import')
-    this.saveNow()
-  }
-  exportTo (file) { fs.writeFileSync(file, this.encode()) }
-  moveFileTo (file) {
-    this._unwatch()
-    this.file = file; this.project.file = file
-    this._lastHash = null
-    if (fs.existsSync(file)) { try { this._mergeFile(true) } catch (e) { throw e } }
-    this.saveNow(); this._watchFile()
-    this.emit('fileMoved')
-  }
-
-  // ---------- P2P network (separate Node process: netproc.js) ----------
-  _startNet () {
-    try {
-      this.peerById = new Map()
-      this.child = fork(path.join(__dirname, 'netproc.js'), [], {
-        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, serialization: 'advanced', stdio: ['ignore', 'inherit', 'inherit', 'ipc']
-      })
-      this.child.on('error', e => { this.netError = String(e); console.error('net', e) })
-      this.child.on('message', m => this._onNet(m))
-      this.child.on('exit', () => { this.child = null; this.peers.clear(); this.emit('peers') })
-      this.child.send({ t: 'start', key: this.project.key })
-    } catch (e) { console.error('net', e); this.netError = String(e) }
-  }
-  _onNet (m) {
-    if (m.t === 'ready') { this.netReady = true; this.emit('peers') }
-    else if (m.t === 'open') {
-      const peer = { id: m.id, clients: new Set() }
-      this.peers.add(peer); this.peerById.set(m.id, peer)
-      this._send(peer, 0, Y.encodeStateVector(this.doc))
-      this._send(peer, 2, awarenessProtocol.encodeAwarenessUpdate(this.awareness, [...this.awareness.getStates().keys()]))
-      this.emit('peers')
-    } else if (m.t === 'close') {
-      const peer = this.peerById.get(m.id); if (!peer) return
-      this.peers.delete(peer); this.peerById.delete(m.id)
-      if (peer.clients.size) awarenessProtocol.removeAwarenessStates(this.awareness, [...peer.clients], 'peer-gone')
-      this.emit('peers')
-    } else if (m.t === 'msg') {
-      const peer = this.peerById.get(m.id); if (!peer) return
-      try { this._onMsg(peer, m.type, m.payload) } catch (e) { console.error('msg', e) }
-    }
-  }
-  _send (peer, type, payload) { if (this.child) try { this.child.send({ t: 'to', id: peer.id, type, payload }) } catch {} }
-  _broadcast (type, payload, except) {
-    if (!this.child || !this.peers.size) return
-    try { this.child.send({ t: 'all', type, payload, except: except && except.id }) } catch {}
-  }
-  _onMsg (peer, type, payload) {
-    if (type === 0) this._send(peer, 1, Y.encodeStateAsUpdate(this.doc, payload))
-    else if (type === 1) Y.applyUpdate(this.doc, payload, peer)
-    else if (type === 2) {
-      const before = new Set(this.awareness.getStates().keys())
-      awarenessProtocol.applyAwarenessUpdate(this.awareness, payload, peer)
-      for (const id of this.awareness.getStates().keys()) if (!before.has(id) && id !== this.awareness.clientID) peer.clients.add(id)
-    }
-  }
-  get peerCount () { return this.peers.size }
-  get online () {
-    const out = new Map()
-    for (const [cid, st] of this.awareness.getStates()) if (st.user && cid !== this.awareness.clientID) out.set(st.user.id, { ...st.user, page: st.page })
-    return [...out.values()]
-  }
-  // call after changing the profile name/color
-  updateProfile () {
-    this.doc.transact(() => this.members.set(this.profile.id, { name: this.profile.name, color: this.profile.color }), LOCAL)
-    const st = this.awareness.getLocalState()
-    this.awareness.setLocalState({ ...st, user: { id: this.profile.id, name: this.profile.name, color: this.profile.color } })
-  }
-  setPage (id) {
-    const s = this.awareness.getLocalState()
-    if (s.page === id) return
-    this.awareness.setLocalState({ ...s, page: id })
-  }
-
-  async close () {
-    clearTimeout(this._st); clearTimeout(this._wt); this._unwatch(); this.saveNow()
-    try { awarenessProtocol.removeAwarenessStates(this.awareness, [this.awareness.clientID], 'close') } catch {}
-    if (this.child) { try { this.child.send({ t: 'stop' }) } catch {}; const c = this.child; setTimeout(() => { try { c.kill() } catch {} }, 1500) }
-    this.awareness.destroy(); this.doc.destroy()
-  }
-
   // ---------- tree ----------
   nodeData (id) {
     const m = this.nodes.get(id); if (!m) return null
-    return {
-      id, type: m.get('type'), parent: m.get('parent') || null, title: m.get('title') || '', icon: m.get('icon') || '📄', order: m.get('order') || 0, trashed: !!m.get('trashed'),
+    this.parents ||= effectiveParents(this.nodes)
+    return { id, type: m.get('type'), parent: this.parents.get(id), title: m.get('title') || '', icon: m.get('icon') || '📄', order: m.get('placement')?.[1] ?? m.get('order') ?? 0, trashed: !!m.get('trashed'),
       cover: m.get('cover') || '', description: m.get('description') || '', favorite: !!m.get('favorite'), wide: !!m.get('wide'), locked: !!m.get('locked'),
-      template: !!m.get('template'), quick: m.get('quick') || [], created: m.get('created') || 0, updated: m.get('updated') || 0
-    }
+      template: !!m.get('template'), quick: m.get('quick') || [], created: m.get('created') || 0, updated: m.get('updated') || 0 }
   }
   allNodes () { const a = []; this.nodes.forEach((m, id) => a.push(this.nodeData(id))); return a }
   children (parent) {
     return this.allNodes().filter(n => !n.trashed && (n.parent || null) === (parent || null)).sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : 1))
   }
   isVisible (id) {
-    let n = this.nodeData(id); let g = 0
-    while (n && g++ < 100) { if (n.trashed) return false; if (!n.parent) return true; n = this.nodeData(n.parent) }
+    let n = this.nodeData(id)
+    while (n) { if (n.trashed) return false; if (!n.parent) return true; n = this.nodeData(n.parent) }
     return false
   }
   addNode ({ type, parent, title, icon }) {
     const id = uid()
     const sib = this.children(parent)
     const order = sib.length ? sib[sib.length - 1].order + 1000 : 1000
-    const defIcon = { folder: '📁', page: '📄', board: '✅', database: '🗃️' }[type]
+    const defIcon = { folder: '📁', page: '📄', board: '✅', database: '\u{1F5C3}\uFE0F' }[type]
     this.doc.transact(() => {
       const m = new Y.Map()
       this.nodes.set(id, m)
       m.set('type', type); m.set('parent', parent || null)
       m.set('title', title ?? t({ folder: 'node.defFolder', page: 'node.defPage', board: 'node.defBoard', database: 'node.defDatabase' }[type]))
-      m.set('created', Date.now())
       m.set('icon', icon || defIcon); m.set('order', order)
+      m.set('created', Date.now())
       if (type === 'page') this.addBlock(id, 0, 'text', '')
       if (type === 'database') {
-        m.set('fields', [
-          { id: uid(), name: t('db.defStatus'), type: 'status', options: [t('db.todo'), t('db.doing'), t('db.done')] },
-          { id: uid(), name: t('db.defDate'), type: 'date' }
-        ])
+        m.set('fields', [{ id: uid(), name: t('db.defStatus'), type: 'status', options: [t('db.todo'), t('db.doing'), t('db.done')] }, { id: uid(), name: t('db.defDate'), type: 'date' }])
         m.set('views', [{ id: uid(), name: t('db.layout.table'), type: 'table' }])
       }
     }, LOCAL)
@@ -284,12 +193,12 @@ class Workspace extends EventEmitter {
   setNode (id, k, v) { const m = this.nodes.get(id); if (m) this.doc.transact(() => { m.set(k, v); if (k !== 'trashed' || !v) m.set('updated', Date.now()) }, LOCAL) }
   trashNode (id) { this.setNode(id, 'trashed', true) }
   isDescendant (id, ancestor) {
-    let n = this.nodeData(id); let g = 0
-    while (n && g++ < 100) { if (n.id === ancestor) return true; n = n.parent ? this.nodeData(n.parent) : null }
+    let n = this.nodeData(id)
+    while (n) { if (n.id === ancestor) return true; n = n.parent ? this.nodeData(n.parent) : null }
     return false
   }
   // pos: 'inside' | 'before' | 'after' relative to the target
-  moveNode (id, targetId, pos) {
+  moveNode (id, targetId, pos = 'inside') {
     const target = targetId ? this.nodeData(targetId) : null
     if (targetId && (!target || id === targetId || this.isDescendant(targetId, id))) return
     let parent, order
@@ -305,26 +214,56 @@ class Workspace extends EventEmitter {
       parent = target.parent
       const sib = this.children(parent).filter(n => n.id !== id)
       const i = sib.findIndex(n => n.id === targetId)
+      if (i < 0) return
       const prev = pos === 'before' ? sib[i - 1] : sib[i]
       const next = pos === 'before' ? sib[i] : sib[i + 1]
       order = prev && next ? (prev.order + next.order) / 2 : prev ? prev.order + 1000 : next.order - 1000
     }
-    this.doc.transact(() => { const m = this.nodes.get(id); m.set('parent', parent); m.set('order', order) }, LOCAL)
+    this.doc.transact(() => this.nodes.get(id).set('placement', [parent, order]), LOCAL)
   }
 
-  // ---------- blocks ----------
+  // Integrated Y.Map/Y.Text objects stay in their original Y.Array for their entire lifetime.
   blocks (pageId) { return this.doc.getArray('b:' + pageId) }
-  addBlock (pageId, index, type = 'text', text = '') {
-    const arr = this.blocks(pageId)
-    const m = new Y.Map(); const t = new Y.Text()
-    this.doc.transact(() => {
-      arr.insert(Math.min(index, arr.length), [m])
-      m.set('id', uid()); m.set('type', type); m.set('checked', false); m.set('text', t)
-      if (text) t.insert(0, text)
-    }, LOCAL)
-    return m
+  blockItems (pageId) {
+    return this.blocks(pageId).toArray().map((block, index) => ({ block, order: block.get('order') ?? index * 1024 }))
+      .filter(item => !item.block.get('deleted'))
+      .sort((a, b) => a.order - b.order || (a.block.get('id') < b.block.get('id') ? -1 : 1))
   }
-  removeBlock (pageId, index) { this.doc.transact(() => this.blocks(pageId).delete(index, 1), LOCAL) }
+  rank (items, index) {
+    this.doc.transact(() => {
+      const lower = items[index - 1]?.order
+      const upper = items[index]?.order
+      if (lower == null || upper == null || (lower < lower + (upper - lower) / 2 && lower + (upper - lower) / 2 < upper)) return
+      items.forEach((item, position) => { item.order = position * 1024; item.block.set('order', item.order) })
+    }, LOCAL)
+    const prev = items[index - 1]?.order
+    const next = items[index]?.order
+    if (prev == null) return next == null ? 0 : next - 1024
+    return next == null ? prev + 1024 : prev + (next - prev) / 2
+  }
+  addBlock (pageId, index, type = 'text', text = '') {
+    const array = this.blocks(pageId)
+    const items = this.blockItems(pageId)
+    const block = new Y.Map()
+    const body = new Y.Text()
+    this.doc.transact(() => {
+      const order = this.rank(items, Math.max(0, Math.min(index, items.length)))
+      array.push([block])
+      block.set('id', uid()); block.set('type', type); block.set('checked', false); block.set('text', body); block.set('order', order)
+      if (text) body.insert(0, text)
+    }, LOCAL)
+    return block
+  }
+  moveBlock (pageId, block, index) {
+    const items = this.blockItems(pageId)
+    if (index < 0 || index >= items.length || !items.some(item => item.block === block)) return
+    const without = items.filter(item => item.block !== block)
+    this.doc.transact(() => block.set('order', this.rank(without, index)), LOCAL)
+  }
+  removeBlock (pageId, index) {
+    const block = this.blockItems(pageId)[index]?.block
+    if (block) this.doc.transact(() => block.set('deleted', true), LOCAL)
+  }
 
   // ---------- databases (records are page nodes whose parent is the database) ----------
   records (dbId) { return this.children(dbId) }
@@ -359,33 +298,48 @@ class Workspace extends EventEmitter {
     for (const n of this.allNodes()) {
       if (n.trashed || n.id === pageId || !this.isVisible(n.id)) continue
       if (!this.doc.share.has('b:' + n.id)) continue
-      if (this.blocks(n.id).toArray().some(m => m.get('type') === 'pagelink' && m.get('ref') === pageId)) out.push(n)
+      if (this.blockItems(n.id).some(({ block: m }) => m.get('type') === 'pagelink' && m.get('ref') === pageId)) out.push(n)
     }
     return out
   }
 
-  // ---------- files (covers, attachments) stored inside the document ----------
-  addFile (name, mime, data) {
-    const id = uid()
-    this.doc.transact(() => { const m = new Y.Map(); this.files.set(id, m); m.set('name', name); m.set('mime', mime); m.set('data', data) }, LOCAL)
-    return id
+  // ---------- file references ----------
+  async addFile (name, mime, data) {
+    await this.saveNow()
+    return window.nbb.addFile(this.project.id, name, mime || 'application/octet-stream', data)
+  }
+  fileInfo (id) {
+    const item = this.attachments.get(id)
+    if (item) return item
+    const legacy = this.files.get(id)
+    return legacy ? { name: legacy.get('name'), mime: legacy.get('mime'), size: legacy.get('data').length } : null
   }
   fileUrl (id) {
-    const m = this.files.get(id); if (!m) return ''
-    this._urls = this._urls || new Map()
-    if (!this._urls.has(id)) this._urls.set(id, URL.createObjectURL(new Blob([m.get('data')], { type: m.get('mime') || 'application/octet-stream' })))
-    return this._urls.get(id)
+    const file = this.fileInfo(id)
+    if (!file || !['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(file.mime) || file.size > 4 * 1024 * 1024 ||
+        (file.hash && !this.status.available.includes(file.hash))) return ''
+    if (!this.fileUrls.has(id)) {
+      this.fileUrls.set(id, '')
+      window.nbb.previewAttachment(this.project.id, id).then(({ type, data }) => {
+        if (!this.fileUrls.has(id)) return
+        this.fileUrls.set(id, URL.createObjectURL(new Blob([data], { type })))
+        this.emit('change')
+      }).catch(console.warn)
+    }
+    return this.fileUrls.get(id)
   }
+  saveFile (id) { return window.nbb.exportAttachment(this.project.id, id) }
 
   // ---------- version history (periodic snapshots of a page's blocks) ----------
   blockData (m) {
     return { type: m.get('type'), text: m.get('text').toString(), checked: !!m.get('checked'), ref: m.get('ref') || '', text2: m.get('text2') ? m.get('text2').toString() : '' }
   }
-  pageBlocks (pageId) { return this.blocks(pageId).toArray().map(m => this.blockData(m)) }
+  pageBlocks (pageId) { return this.blockItems(pageId).map(({ block }) => this.blockData(block)) }
   history (pageId) { return this.doc.getArray('h:' + pageId) }
   snapshot (pageId, force) {
     const h = this.history(pageId)
     const json = JSON.stringify(this.pageBlocks(pageId))
+    if (json.length > 2 * 1024 * 1024) return
     const last = h.length ? h.get(h.length - 1) : null
     if (last && last.json === json) return
     if (last && !force && Date.now() - last.at < 5 * 60 * 1000) return
@@ -415,11 +369,12 @@ class Workspace extends EventEmitter {
     const nid = uid()
     this.doc.transact(() => {
       const m = new Y.Map(); this.nodes.set(nid, m)
-      src.forEach((v, k) => { if (k !== 'values' && k !== 'trashed') m.set(k, v) })
-      const par = parent === undefined ? (src.get('parent') || null) : parent
+      src.forEach((v, k) => { if (k !== 'values' && k !== 'trashed' && k !== 'placement') m.set(k, v) })
+      const par = parent === undefined ? this.nodeData(id).parent : parent
       m.set('parent', par); m.set('title', (src.get('title') || '') + (suffix ? ' ' + suffix : ''))
       m.set('template', false); m.set('favorite', false); m.set('created', Date.now())
-      if (parent === undefined) { const sib = this.children(par); m.set('order', (sib.length ? sib[sib.length - 1].order : 0) + 1000) }
+      const sib = this.children(par).filter(n => n.id !== nid)
+      m.set('order', (sib.length ? sib[sib.length - 1].order : 0) + 1000)
       const vals = src.get('values')
       if (vals) { const nv = new Y.Map(); m.set('values', nv); vals.forEach((v, k) => nv.set(k, v)) }
       if (this.doc.share.has('b:' + id)) this.pageBlocks(id).forEach((d, i) => this.addBlockData(nid, i, d))
@@ -433,22 +388,23 @@ class Workspace extends EventEmitter {
   restoreNode (id) {
     this.setNode(id, 'trashed', false)
     const n = this.nodeData(id)
-    if (n.parent && !this.isVisible(n.parent)) this.setNode(id, 'parent', null)
+    if (n?.parent && !this.isVisible(n.parent)) this.moveNode(id, null)
   }
   trashed () { return this.allNodes().filter(n => n.trashed) }
   // swap order with the previous/next sibling
   shiftNode (id, delta) {
-    const n = this.nodeData(id); const sib = this.children(n.parent)
+    const n = this.nodeData(id); if (!n) return
+    const sib = this.children(n.parent)
     const i = sib.findIndex(x => x.id === id); const o = sib[i + delta]
     if (!o) return
-    this.doc.transact(() => { this.nodes.get(id).set('order', o.order); this.nodes.get(o.id).set('order', n.order) }, LOCAL)
+    this.doc.transact(() => { this.nodes.get(id).set('placement', [n.parent, o.order]); this.nodes.get(o.id).set('placement', [o.parent, n.order]) }, LOCAL)
   }
 
   // ---------- tasks ----------
   boardTasks (boardId) {
     const a = []
     this.tasks.forEach((m, id) => { if (m.get('board') === boardId && !m.get('trashed')) a.push(this.taskData(id)) })
-    return a.sort((x, y) => x.order - y.order)
+    return a.sort((x, y) => x.order - y.order || (x.id < y.id ? -1 : 1))
   }
   taskData (id) {
     const m = this.tasks.get(id)
@@ -512,4 +468,4 @@ function bindTextarea (ta, ytext) {
   return () => { ta.removeEventListener('input', onInput); ytext.unobserve(obs) }
 }
 
-export { decodeNbb, wrapNbb, Workspace, bindTextarea, STATUSES, PRIORITIES, uid, LOCAL }
+export { Workspace, bindTextarea, STATUSES, PRIORITIES, uid, LOCAL }

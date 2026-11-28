@@ -1,12 +1,13 @@
 // Block page editor (text, headings, list, to-do, quote, code, callout, divider, TOC, equation, columns, page link, file) with collaborative editing.
 // Data: ws.blocks(pageId) = Y.Array of Y.Map { id, type, checked, text: Y.Text, [text2: Y.Text (columns)], [ref: page/file id] }
-import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import React, { useEffect, useLayoutEffect, useRef } from 'react'
 import katex from 'katex'
 import 'katex/dist/katex.min.css'
-import { GripVertical, FileText } from 'lucide-react'
+import { GripVertical } from 'lucide-react'
 import { LOCAL } from '../lib/workspace'
 import { useForce, useT, useUI } from '../hooks'
 import YTextarea from './YTextarea'
+import Attachments from './Attachments'
 import { PagePicker } from './Dialogs'
 import * as Y from 'yjs'
 
@@ -23,12 +24,13 @@ const NO_TEXT = ['divider', 'toc', 'pagelink', 'file']
 const MD = [['### ', 'h3'], ['## ', 'h2'], ['# ', 'h1'], ['- ', 'bullet'], ['* ', 'bullet'], ['[] ', 'todo'], ['> ', 'quote'], ['```', 'code'], ['---', 'divider'], ['$$', 'equation']]
 
 export default function PageEditor ({ ws, pageId, select, locked }) {
-  const arr = useMemo(() => ws.blocks(pageId), [ws, pageId])
   const force = useForce()
   const refs = useRef(new Map()) // blockId -> textarea
   const pending = useRef(null) // focus to apply after the next render
-  useEffect(() => { arr.observe(force); return () => arr.unobserve(force) }, [arr])
-  useEffect(() => { if (!arr.length && !locked) ws.addBlock(pageId, 0) }, [arr, arr.length])
+  useEffect(() => { ws.on('change', force); ws.on('status', force); return () => { ws.off('change', force); ws.off('status', force) } }, [ws])
+  const items = ws.blockItems(pageId).map(({ block }) => block)
+  const arr = { length: items.length, get: i => items[i], toArray: () => items }
+  useEffect(() => { if (!ws.blockItems(pageId).length && !locked) ws.addBlock(pageId, 0) }, [ws, pageId, items.length, locked])
   useLayoutEffect(() => {
     const p = pending.current; if (!p) return
     const ta = refs.current.get(p.id); if (!ta) return
@@ -39,7 +41,7 @@ export default function PageEditor ({ ws, pageId, select, locked }) {
     ws, arr, pageId, refs, select, locked,
     idx: m => arr.toArray().indexOf(m),
     focusBlock (i, where, dir = 0) {
-      const m = arr.get(i); if (!m) return
+      const m = ws.blockItems(pageId)[i]?.block; if (!m) return
       if (dir && NO_TEXT.includes(m.get('type'))) return api.focusBlock(i + dir, where, dir)
       const id = m.get('id'); const ta = refs.current.get(id)
       if (ta) { const t = m.get('text').toString(); if (ta.value !== t) { ta.value = t; ta.dispatchEvent(new Event('autosize')) } placeCaret(ta, where) } else pending.current = { id, where }
@@ -47,13 +49,10 @@ export default function PageEditor ({ ws, pageId, select, locked }) {
     move (m, d) {
       const i = api.idx(m); const j = i + d
       if (j < 0 || j >= arr.length) return
-      const data = ws.blockData(m)
-      ws.doc.transact(() => { arr.delete(i, 1) }, LOCAL)
-      const nm = ws.addBlockData(pageId, j, data)
-      pending.current = { id: nm.get('id'), where: 'end' }
+      ws.moveBlock(pageId, m, j)
+      pending.current = { id: m.get('id'), where: 'end' }
     }
   }
-  const items = arr.toArray()
   return (
     <div className={locked ? 'locked' : ''}>
       <div className="blocks">{items.map(m => <Block key={m.get('id')} m={m} api={api} />)}</div>
@@ -62,6 +61,7 @@ export default function PageEditor ({ ws, pageId, select, locked }) {
         if (last && last.get('type') === 'text' && !last.get('text').length) api.focusBlock(its.length - 1, 'end')
         else { ws.addBlock(pageId, its.length, 'text', ''); api.focusBlock(its.length, 'end') }
       }} />}
+      {!locked && <Attachments ws={ws} pageId={pageId} />}
     </div>
   )
 }
@@ -81,8 +81,7 @@ function Equation ({ ytext }) {
 }
 
 function Toc ({ api }) {
-  const t = useT(); const force = useForce()
-  useEffect(() => { api.arr.observeDeep(force); return () => api.arr.unobserveDeep(force) }, [])
+  const t = useT()
   const heads = api.arr.toArray().filter(m => ['h1', 'h2', 'h3'].includes(m.get('type')))
   return (
     <div className="outline">
@@ -108,8 +107,10 @@ function Block ({ m, api }) {
     inp.onchange = async () => {
       const f = inp.files[0]; if (!f) return
       if (f.size > 8 * 1024 * 1024) { ui.toast(t('block.fileTooBig')); return }
-      const fid = ws.addFile(f.name, f.type, new Uint8Array(await f.arrayBuffer()))
-      ws.doc.transact(() => m.set('ref', fid), LOCAL)
+      try {
+        const fid = await ws.addFile(f.name, f.type, new Uint8Array(await f.arrayBuffer()))
+        ws.doc.transact(() => m.set('ref', fid), LOCAL)
+      } catch (e) { ui.toast(e.message) }
     }
     inp.click()
   }
@@ -158,7 +159,7 @@ function Block ({ m, api }) {
         if (NO_TEXT.includes(prev.get('type'))) { ev.preventDefault(); ws.removeBlock(pageId, i - 1); return }
         ev.preventDefault()
         const pt = prev.get('text'); const plen = pt.length
-        ws.doc.transact(() => { if (ytext.length) pt.insert(plen, ytext.toString()); arr.delete(i, 1) }, LOCAL)
+        ws.doc.transact(() => { if (ytext.length) pt.insert(plen, ytext.toString()); ws.removeBlock(pageId, i) }, LOCAL)
         api.focusBlock(i - 1, plen)
       }
     } else if (ev.key === 'ArrowUp' && ta.selectionStart === 0 && i > 0 && !ev.shiftKey) { ev.preventDefault(); api.focusBlock(i - 1, 'end', -1) }
@@ -183,7 +184,9 @@ function Block ({ m, api }) {
   const ref = r => { if (r) api.refs.current.set(id, r); else api.refs.current.delete(id) }
   const area = (yt, extra) => <YTextarea ytext={yt} placeholder={ph} onInput={onInput} onKeyDown={onKeyDown} readOnly={ro} innerRef={extra || ref} />
   const target = type === 'pagelink' && m.get('ref') ? ws.nodeData(m.get('ref')) : null
-  const fm = type === 'file' && m.get('ref') ? ws.files.get(m.get('ref')) : null
+  const fid = type === 'file' ? m.get('ref') : null
+  const fm = fid ? ws.fileInfo(fid) : null
+  const image = fm ? ws.fileUrl(fid) : ''
 
   return (
     <div className="block" data-type={type} data-checked={checked} data-bid={id}>
@@ -197,9 +200,8 @@ function Block ({ m, api }) {
         ? <button className="plink" onClick={() => api.select && api.select(target.id)}><span>{target.icon}</span>{target.title || t('common.untitled')}</button>
         : <button className="plink missing" onClick={() => !ro && pickPage()}>{m.get('ref') ? t('block.linkGone') : t('block.pickPage')}</button>)}
       {type === 'file' && (fm
-        ? (String(fm.get('mime')).startsWith('image/')
-          ? <img className="fileImg" src={ws.fileUrl(m.get('ref'))} alt={fm.get('name')} />
-          : <a className="plink" href={ws.fileUrl(m.get('ref'))} download={fm.get('name')}><FileText size={15} />{fm.get('name')}</a>)
+        ? <>{image && <img className="fileImg" src={image} alt={fm.name} />}
+          <button className="plink" onClick={() => ws.saveFile(fid).catch(e => ui.toast(e.message))}>{fm.name}</button></>
         : <button className="plink missing" onClick={() => !ro && pickFile()}>{t('block.pickFile')}</button>)}
       {type === 'equation' && <div className="eqWrap">{area(ytext)}<Equation ytext={ytext} /></div>}
       {type === 'columns' && (

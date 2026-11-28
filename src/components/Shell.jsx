@@ -1,12 +1,11 @@
 // Workspace screen: sidebar (nav, favorites, tree, people) + top bar (breadcrumbs, actions) + content of the open item (or Settings).
-import React, { useEffect, useRef, useState } from 'react'
-import fs from 'fs'
-import { clipboard } from 'electron'
+import React, { useEffect, useState } from 'react'
+import Team from './Team'
 import {
   ArrowDown, ArrowLeft, ArrowUp, Bookmark, ChevronsUpDown, Copy, Download, Expand, FilePlus, FolderInput, History, House, ImagePlus, LayoutTemplate,
   Lock, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Search, Settings2, Share2, SquarePen, Star, Trash2, Unlock
 } from 'lucide-react'
-import { A, saveSettings, ensureFileName } from '../lib/appdata'
+import { A } from '../lib/appdata'
 import { useConfig, useT, useUI, useWsEvent } from '../hooks'
 import { Avatar, IconPickerContent } from './overlays'
 import Tree from './Tree'
@@ -23,8 +22,9 @@ export default function Shell ({ ws, onLeave }) {
   const t = useT()
   const ui = useUI()
   const { config } = useConfig()
-  useWsEvent(ws, ['tree', 'awareness', 'peers', 'members', 'meta', 'change'])
+  useWsEvent(ws, ['tree', 'status', 'members', 'meta', 'change'])
   const pid = ws.project.id
+  useEffect(() => { if (ws.meta.get('name')) ws.project.name = ws.name }, [ws, ws.name])
   const [current, setCurrent] = useState(() => localStorage.getItem('cur:' + pid))
   const [expanded, setExpanded] = useState(() => { try { return new Set(JSON.parse(localStorage.getItem('exp:' + pid) || '[]')) } catch { return new Set() } })
   const [view, setView] = useState('node') // 'node' | 'settings'
@@ -46,34 +46,12 @@ export default function Shell ({ ws, onLeave }) {
     if (!node) { const first = ws.children(null)[0]; if (first) select(first.id); else ws.setPage(null) } else ws.setPage(current)
   })
 
-  // debugging hook: window.__ws in the console / via CDP
-  useEffect(() => { window.__ws = ws; return () => { delete window.__ws } }, [ws])
-
   // version history: snapshot the open page now and then (only when its content changed)
   useEffect(() => {
     if (!node || node.type !== 'page') return
     const id = setInterval(() => ws.snapshot(node.id), 60 * 1000)
-    return () => { clearInterval(id); try { ws.snapshot(node.id) } catch {} }
+    return () => { clearInterval(id); if (!ws.closed) ws.snapshot(node.id) }
   }, [node && node.id])
-
-  // save on close, file toasts, rename the default file once the real project name arrives
-  useEffect(() => {
-    const onUnload = () => ws.saveNow()
-    const onMerged = () => ui.toast(t('toast.fileMerged'))
-    const onErr = () => ui.toast(t('toast.saveError', { error: ws.saveError }))
-    const onMeta = () => {
-      const nm = ws.meta.get('name'); const p = ws.project
-      if (nm && p.name !== nm) { p.name = nm; saveSettings() }
-      if (nm && p.unnamed) {
-        const old = p.file; const tmp = { id: p.id, name: nm }
-        ensureFileName(tmp)
-        try { ws.moveFileTo(tmp.file); try { fs.unlinkSync(old) } catch {} delete p.unnamed; saveSettings() } catch (e) { console.error(e) }
-      }
-    }
-    window.addEventListener('beforeunload', onUnload)
-    ws.on('fileMerged', onMerged); ws.on('saveError', onErr); ws.on('meta', onMeta); onMeta()
-    return () => { window.removeEventListener('beforeunload', onUnload); ws.off('fileMerged', onMerged); ws.off('saveError', onErr); ws.off('meta', onMeta) }
-  }, [ws])
 
   const createNode = (type, parent) => {
     const id = ws.addNode({ type, parent })
@@ -172,7 +150,7 @@ export default function Shell ({ ws, onLeave }) {
       </>}
       <div className="mainwrap">
         <Topbar ws={ws} node={view === 'node' ? node : null} select={select} sideOpen={sideOpen} openSide={() => setSideOpen(true)}
-          onInvite={() => dlg(close => <InviteModal ws={ws} close={close} />)} onMenu={pageMenu} onSearch={openSearch}
+          onInvite={() => dlg(close => <Team ws={ws} close={close} />)} onMenu={pageMenu} onSearch={openSearch}
           onDiscuss={() => node && dlg(close => <DiscussionDialog ws={ws} id={node.id} close={close} select={select} />)} />
         <div className="main">
           {view === 'settings'
@@ -203,7 +181,7 @@ function Sidebar ({ ws, onLeave, onSettings, settingsOpen, onSearch, onTemplates
   ws.members.forEach((v, k) => { if (k !== profile.id) known.push({ id: k, name: v.name, color: v.color }) })
   known.sort((x, y) => (onlineIds.has(y.id) - onlineIds.has(x.id)) || x.name.localeCompare(y.name))
   const favorites = ws.allNodes().filter(n => n.favorite && !n.trashed && ws.isVisible(n.id))
-  const n = ws.peerCount
+  const n = ws.status.connections
   return (
     <aside className="side">
       <div className="brand">
@@ -248,8 +226,8 @@ function Sidebar ({ ws, onLeave, onSettings, settingsOpen, onSearch, onTemplates
       </div>
       <div className="sideFoot">
         <div>
-          <strong>{n ? t('status.online', { n: online.length || n }) : (ws.netReady ? t('status.waiting') : t('status.connecting'))}</strong>
-          <small><i className={n ? 'on' : ''} /> {n ? t('status.tipOn') : t('side.local')}</small>
+          <strong>{t('secure.state.' + ws.status.state)}</strong>
+          <small><i className={n ? 'on' : ''} /> {ws.saveError || ws.status.error || (n ? t('status.tipOn') : t('side.local'))}</small>
         </div>
         <button className="tool" title={t('btn.projects')} onClick={onLeave}><ArrowLeft size={17} /></button>
       </div>
@@ -276,26 +254,10 @@ function Topbar ({ ws, node, select, sideOpen, openSide, onInvite, onMenu, onSea
       <div className="topActions">
         <div className="presence">{online.map(u => <Avatar key={u.id} user={u} />)}</div>
         {node && <button className="tool" title={t('disc.title')} onClick={onDiscuss}><Bookmark size={16} />{nc > 0 && <span className="badge">{nc}</span>}</button>}
-        <button className="share" onClick={onInvite}><Share2 size={14} />{plain(t('btn.invite'))}</button>
+        <button className="share" onClick={onInvite}><Share2 size={14} />{t('secure.team')}</button>
         {node && <button className="tool" title={node.favorite ? t('menu.unfavorite') : t('menu.favorite')} onClick={() => ws.setNode(node.id, 'favorite', !node.favorite)}><Star size={18} className={node.favorite ? 'gold' : ''} /></button>}
         {node && <button className="tool" title={t('tree.options')} onClick={onMenu}><MoreHorizontal size={20} /></button>}
       </div>
     </header>
   )
-}
-
-function InviteModal ({ ws, close }) {
-  const t = useT()
-  const ui = useUI()
-  const code = 'nbb-' + ws.project.key
-  return <>
-    <h2>{t('invite.title')}</h2>
-    <div className="dim">{t('invite.text')}</div>
-    <div className="code">{code}</div>
-    <div className="row">
-      <button className="btn primary" onClick={() => { clipboard.writeText(code); ui.toast(t('invite.copied')) }}>{t('invite.copy')}</button>
-      <button className="btn" onClick={close}>{t('common.close')}</button>
-    </div>
-    <p className="dim small">{t('invite.warn')}</p>
-  </>
 }

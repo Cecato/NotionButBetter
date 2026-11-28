@@ -65,7 +65,7 @@ function Head ({ ws, node, pickIcon, focus, clearFocus }) {
     <>
       <button className="docIcon" onClick={e => pickIcon(e.clientX, e.clientY, node.id)} title={t('menu.icon')}>{node.icon}</button>
       <h1 className="phead">
-        <input ref={ref} id="title-input" placeholder={t('node.titlePh')} value={val} readOnly={node.locked} onChange={e => { setVal(e.target.value); ws.setNode(node.id, 'title', e.target.value) }} />
+        <input ref={ref} id="title-input" maxLength={4096} onBlur={() => setVal(ws.nodeData(node.id)?.title || '')} placeholder={t('node.titlePh')} value={val} readOnly={node.locked} onChange={e => { setVal(e.target.value); ws.setNode(node.id, 'title', e.target.value) }} />
       </h1>
     </>
   )
@@ -76,7 +76,7 @@ function Description ({ ws, node }) {
   const [val, setVal] = useState(node.description)
   const ref = useRef()
   useEffect(() => { if (document.activeElement !== ref.current) setVal(node.description) }, [node.description])
-  return <input ref={ref} className="description" placeholder={t('node.descPh')} value={val} readOnly={node.locked} onChange={e => { setVal(e.target.value); ws.setNode(node.id, 'description', e.target.value) }} />
+  return <input ref={ref} className="description" maxLength={8192} placeholder={t('node.descPh')} value={val} readOnly={node.locked} onChange={e => { setVal(e.target.value); ws.setNode(node.id, 'description', e.target.value) }} />
 }
 
 function Folder ({ ws, node, select, setExp, createNode }) {

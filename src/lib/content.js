@@ -50,7 +50,7 @@ export function searchPages (ws, query) {
   for (const n of nodes) {
     if ((n.title || '').toLowerCase().includes(q)) { out.push({ node: n, snippet: '', score: 0 }); continue }
     if (ws.doc.share.has('b:' + n.id)) {
-      for (const m of ws.blocks(n.id).toArray()) {
+      for (const { block: m } of ws.blockItems(n.id)) {
         const s = m.get('text').toString()
         const i = s.toLowerCase().indexOf(q)
         if (i >= 0) { out.push({ node: n, snippet: s.slice(Math.max(0, i - 20), i + 60), score: 1 }); break }
@@ -178,7 +178,7 @@ export async function importNotionZip (ws, file, parent) {
         if (target && entries[target]) {
           if (!fileIds.has(target)) {
             const name = target.split('/').pop(); const ext = name.split('.').pop().toLowerCase()
-            fileIds.set(target, ws.addFile(name, MIMES[ext] || 'application/octet-stream', entries[target]))
+            fileIds.set(target, await ws.addFile(name, MIMES[ext] || 'application/octet-stream', entries[target]))
           }
           blocks.push({ type: 'file', ref: fileIds.get(target) }); continue
         }
@@ -192,9 +192,4 @@ export async function importNotionZip (ws, file, parent) {
     fillPage(ws, id, blocks.length ? blocks : [{ type: 'text', text: '' }])
   }
   return docs.length
-}
-
-export function downloadText (name, content, type) {
-  const a = document.createElement('a'); const url = URL.createObjectURL(new Blob([content], { type }))
-  a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000)
 }

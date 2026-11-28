@@ -1,20 +1,18 @@
 // Bundles src/ (React) into renderer/app.bundle.js + app.bundle.css.
-// The renderer runs with nodeIntegration, so Node/Electron modules stay as runtime `require` calls.
+// The renderer targets Chromium and uses the preload contract for desktop operations.
 // Usage: node build.mjs [--watch]
 import * as esbuild from 'esbuild'
 
 const options = {
   entryPoints: ['src/main.jsx'],
   bundle: true,
-  platform: 'node',
-  format: 'cjs',
+  platform: 'browser',
+  format: 'iife',
   target: 'chrome140',
   outfile: 'renderer/app.bundle.js',
-  external: ['electron'],
   loader: { '.js': 'jsx', '.woff2': 'dataurl', '.woff': 'dataurl', '.ttf': 'dataurl' },
   jsx: 'automatic',
   define: { 'process.env.NODE_ENV': '"production"' },
-  sourcemap: 'linked',
   logLevel: 'info'
 }
 

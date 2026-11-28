@@ -4,7 +4,7 @@ import React, { useState } from 'react'
 import { ArrowUpDown, CalendarDays, ChartGantt, ChevronLeft, ChevronRight, Columns3, LayoutGrid, List, ListFilter, Plus, SlidersHorizontal, Table2 } from 'lucide-react'
 import { uid } from '../lib/workspace'
 import { FIELD_TYPES, coverStyle, fieldValue } from '../lib/content'
-import { useT, useUI, useYDeep } from '../hooks'
+import { useT, useUI, useWsEvent, useYDeep } from '../hooks'
 import { DlgHead } from './Dialogs'
 
 const LAYOUTS = { table: Table2, board: Columns3, gallery: LayoutGrid, list: List, calendar: CalendarDays, timeline: ChartGantt }
@@ -19,6 +19,7 @@ function TagValue ({ value, field }) {
 }
 
 export function Cell ({ ws, rec, f }) {
+  const ui = useUI()
   const t = useT()
   const [editing, setEditing] = useState(false)
   const v = fieldValue(ws, rec, f)
@@ -27,12 +28,12 @@ export function Cell ({ ws, rec, f }) {
   if (f.type === 'checkbox') return <input type="checkbox" aria-label={f.name} checked={v === 'true'} onChange={e => save(String(e.target.checked))} />
   if (f.type === 'file') {
     const fid = v.startsWith('file:') ? v.slice(5) : ''
-    const fm = fid && ws.files.get(fid)
+    const fm = fid && ws.fileInfo(fid)
     return (
       <div className="fileCell">
-        {fm && <a href={ws.fileUrl(fid)} download={fm.get('name')}>{fm.get('name')}</a>}
+        {fm && <button className="btn small" onClick={() => ws.saveFile(fid).catch(e => ui.toast(e.message))}>{fm.name}</button>}
         <label className="fileBtn small">{t('db.attach')}
-          <input type="file" onChange={async e => { const x = e.target.files[0]; if (x && x.size < 8 * 1024 * 1024) save('file:' + ws.addFile(x.name, x.type, new Uint8Array(await x.arrayBuffer()))) }} />
+          <input type="file" onChange={async e => { const x = e.target.files[0]; if (x && x.size < 8 * 1024 * 1024) { try { save('file:' + await ws.addFile(x.name, x.type, new Uint8Array(await x.arrayBuffer()))) } catch (error) { ui.toast(error.message) } } }} />
         </label>
       </div>
     )
@@ -66,6 +67,7 @@ export default function Database ({ ws, db, open, embedded }) {
   const t = useT()
   const ui = useUI()
   useYDeep(ws.nodes)
+  useWsEvent(ws, ['status', 'change'])
   const fields = ws.dbFields(db.id); const views = ws.dbViews(db.id)
   const [vid, setVid] = useState(null)
   const [cursor, setCursor] = useState(() => new Date())

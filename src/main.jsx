@@ -8,8 +8,8 @@ import { setLanguage } from './lib/i18n'
 
 async function boot () {
   await initAppData()
-  const config = loadConfig()
+  const config = await loadConfig()
   setLanguage(config.language)
   createRoot(document.getElementById('app')).render(<App initialConfig={config} />)
 }
-boot()
+boot().catch(error => { document.getElementById('app').textContent = error.message; console.error(error) })

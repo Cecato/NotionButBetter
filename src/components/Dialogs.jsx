@@ -2,8 +2,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { BookCopy, ChevronRight, Download, FilePlus2, Search, Trash2, Undo2, Upload, X } from 'lucide-react'
 import { useT, useUI, useWsEvent } from '../hooks'
-import { COVERS, downloadText, importNotionZip, importTextFile, pageToHtml, pageToJson, pageToMarkdown, searchPages } from '../lib/content'
-import { saveDialog, NBB_FILTER } from '../lib/appdata'
+import { COVERS, importNotionZip, importTextFile, pageToHtml, pageToJson, pageToMarkdown, searchPages } from '../lib/content'
+import BackupDialog from './BackupDialog'
 
 export function DlgHead ({ title, close }) {
   const t = useT()
@@ -103,7 +103,7 @@ export function CoverDialog ({ ws, id, close }) {
       <input type="file" accept="image/*" onChange={async e => {
         const f = e.target.files[0]; if (!f) return
         if (f.size > 4 * 1024 * 1024) { ui.toast(t('cover.tooBig')); return }
-        set('file:' + ws.addFile(f.name, f.type, new Uint8Array(await f.arrayBuffer())))
+        try { set('file:' + await ws.addFile(f.name, f.type, new Uint8Array(await f.arrayBuffer()))) } catch (e) { ui.toast(e.message) }
       }} />
     </label>
     <button className="result" onClick={() => set('')}><Trash2 size={16} /> {t('cover.remove')}</button>
@@ -147,11 +147,9 @@ export function ImportExportDialog ({ ws, id, close, select }) {
   const ui = useUI()
   const n = id && ws.nodeData(id)
   const isPage = n && n.type === 'page'
-  const exp = ext => {
-    const name = (n.title || 'page').replace(/[\\/:*?"<>|]/g, '_')
-    if (ext === 'md') downloadText(name + '.md', pageToMarkdown(ws, id), 'text/markdown')
-    else if (ext === 'html') downloadText(name + '.html', pageToHtml(ws, id), 'text/html')
-    else downloadText(name + '.json', pageToJson(ws, id), 'application/json')
+  const exp = async ext => {
+    const content = { md: pageToMarkdown, html: pageToHtml, json: pageToJson }[ext](ws, id)
+    try { await window.nbb.exportPage(ws.project.id, n.title || 'page', ext, content) } catch (e) { ui.toast(e.message) }
   }
   const imp = async file => {
     try {
@@ -160,10 +158,10 @@ export function ImportExportDialog ({ ws, id, close, select }) {
       ui.toast(t('imp.done', { n: count })); close()
     } catch (e) { ui.toast(t('imp.fail', { error: e.message })) }
   }
-  const backup = async () => {
-    const f = await saveDialog({ title: t('pf.dlgExport'), defaultPath: `${ws.name}-backup.nbb`, filters: NBB_FILTER })
-    if (f) { try { ws.exportTo(f); ui.toast(t('pf.exported')) } catch (e) { ui.toast(t('pf.error', { error: e.message })) } }
-  }
+  const backup = () => ui.openModal(done => <BackupDialog close={done} operation={async password => {
+    await ws.saveNow()
+    if (await window.nbb.backup(ws.project.id, password)) ui.toast(t('secure.backupDone'))
+  }} />)
   return <>
     <DlgHead title={t('ie.title')} close={close} />
     {isPage && ['md', 'html', 'json'].map(ext => <button key={ext} className="result" onClick={() => exp(ext)}><Download size={17} /> {t('ie.export', { fmt: ext.toUpperCase() })}</button>)}
@@ -197,7 +195,7 @@ export function DiscussionDialog ({ ws, id, close, select }) {
     ))}
     {!comments.length && <small className="dim">{t('disc.noComments')}</small>}
     <form onSubmit={e => { e.preventDefault(); if (body.trim()) { ws.addComment(id, body.trim()); setBody('') } }}>
-      <textarea className="field" required placeholder={t('disc.write')} value={body} onChange={e => setBody(e.target.value)} />
+      <textarea className="field" maxLength={16384} required placeholder={t('disc.write')} value={body} onChange={e => setBody(e.target.value)} />
       <button className="btn primary" style={{ marginTop: 8 }}>{t('disc.send')}</button>
     </form>
   </>

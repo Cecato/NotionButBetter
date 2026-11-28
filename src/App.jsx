@@ -1,31 +1,35 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { ConfigProvider, UIProvider, useConfig } from './hooks'
-import { A, saveSettings } from './lib/appdata'
+import { A } from './lib/appdata'
 import { Workspace } from './lib/workspace'
 import Home from './components/Home'
 import Shell from './components/Shell'
 import { t } from './lib/i18n'
 
 function Root () {
-  const config = useConfig()
+  const { config } = useConfig()
   const [ws, setWs] = useState(null)
 
+  const opening = useRef(false)
   const openProject = async (p, isCreator, template) => {
-    const w = new Workspace(p, A.settings.profile)
-    if (w.loadError) {
-      alert(t('err.loadProject', { file: p.file, error: w.loadError }))
+    if (opening.current) return null
+    opening.current = true
+    try {
+      const w = new Workspace(p, A.settings.profile)
+      await w.init(isCreator, template)
+      setWs(w)
+      return w
+    } catch (error) {
+      alert(t('err.loadProject', { file: p.file, error: error.message }))
       return null
-    }
-    w.init(isCreator, template)
-    A.settings.lastProjectId = p.id; saveSettings()
-    setWs(w)
-    return w
+    } finally { opening.current = false }
   }
   // "← Projects" clears the marker, so the next launch lands on the project list.
   const leave = async () => {
-    const w = ws; setWs(null)
-    A.settings.lastProjectId = null; saveSettings()
-    await w.close()
+    try {
+      await ws.close()
+      setWs(null)
+    } catch (error) { alert(error.message) }
   }
 
   // On launch, reopen the last project (once) if enabled.
