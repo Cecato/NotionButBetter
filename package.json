@@ -1,6 +1,6 @@
 {
   "name": "notionbutbetter",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "description": "Workspace colaborativo P2P (sem servidor)",
   "main": "main.js",
   "scripts": {
