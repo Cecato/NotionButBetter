@@ -1,6 +1,6 @@
-# RinhaDeIA
+# NotionButBetter
 
-Atlas é um workspace local em português para escrever em blocos, organizar páginas e acompanhar projetos. A primeira execução cria um conjunto inicial de páginas editáveis.
+NotionButBetter é um workspace local em português para escrever em blocos, organizar páginas e acompanhar projetos. A primeira execução cria um conjunto inicial de páginas editáveis.
 
 ## Executar
 
