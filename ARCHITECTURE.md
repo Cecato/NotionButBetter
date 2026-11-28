@@ -1,17 +1,27 @@
-# Arquitetura do Atlas
+# Architecture
 
-O monólito serve a distribuição Vite e a API Express no mesmo endereço. React usa o contrato de páginas em src/model.ts. Sidebar, editor, diálogos e visualizações têm componentes próprios. Cada registro é uma página com chave estável, pai e valores de propriedades definidos pelos metadados da base. Trocar de visualização preserva sua identidade.
+The existing Electron, React, Yjs and Hyperswarm application remains in place. The React bundle targets Chromium and follows the same Home, workspace, tree, page editor, task board and Settings flows.
 
-O BlockNote usa um fragmento Yjs por documento. src/sync.ts gerencia a réplica IndexedDB e a conexão Hocuspocus. O servidor grava o estado binário em SQLite, junto com texto para busca e revisões periódicas. Metadados seguem por HTTP e eventos SSE avisam as outras sessões. Edições concorrentes no mesmo campo de metadados seguem a última gravação.
+| Layer | Responsibility |
+| --- | --- |
+| `main.js` | Electron window and origin policy, profile singleton, operation-specific IPC and native dialogs |
+| `preload.js` | Fixed application methods and data-only events exposed by ContextBridge |
+| `src/lib/workspace.js` | Optimistic Yjs replica, editor operations, local delivery queue and connection status |
+| `desktop/vault.js` | Profile catalog, project lifecycle, migration, relocation, attachment and backup operations |
+| `desktop/session.js` | Authoritative local replica, semantic validation, persistence before acknowledgement and peer state |
+| `desktop/authority.js` | Device authorization and owner-signed admission and revocation |
+| `desktop/wire.js` | Protocol framing, authentication transcript, byte and message budgets |
+| `renderer/netproc.js` | Privileged Hyperswarm adapter. The historical filename is retained. Electron never serves it to the renderer |
+| `desktop/storage.js` and `desktop/blobs.js` | Versioned AES-GCM storage, atomic snapshots, bounded backup import and resumable attachment storage |
 
-server/store.mjs concentra transações, chaves estrangeiras, verificação de ciclos e a migração inicial versionada com user_version. A exclusão lógica oculta descendentes. Anexos residem no mesmo banco que os documentos. A restauração troca a geração dos documentos para isolar caches antigos.
+Changes flow from React to the local session over IPC. The session stages updates in a temporary Y.Doc, validates the resulting document and writes its encrypted snapshot before acknowledging the renderer or the sending peer. A peer requests an incremental update using its local state vector. The receiver applies and persists a valid update before returning its acknowledgement. The document snapshot contains locally accepted work across reconnects and restarts. The renderer retries failed IPC submissions while it remains open.
 
-## Documentos, índices e colaboração
+The renderer uses an application scheme with a three-file static allowlist. The privileged operations run in Electron's main process. The original renderer-spawned network child has been replaced with a reusable main-process transport module. Bounded parsing and document validation run on that process, so large legitimate projects can affect responsiveness. Moving the session to an Electron utility process is a possible later isolation improvement.
 
-O primeiro parágrafo nasce no servidor com um único nó de texto Yjs. Assim três sessões que abrem um documento vazio escrevem na mesma estrutura compartilhada. O servidor extrai texto e referências dos deltas do documento e atualiza o índice de backlinks na transação que salva o conteúdo. Comentários são registros individuais com autor, resolução e chave estrangeira de página. A versão 2 do esquema inclui referências e discussão. A versão 3 acrescenta autor às revisões de texto.
+The catalog is per OS user and optional named profile. Each project uses a managed directory indexed by its secure project ID. Relocation copies a verified encrypted snapshot, history, and attachments to a newly created directory. The source remains available for recovery. The old plaintext multiwriter folder watcher is retired. The replacement paths are authenticated P2P and explicit merges of same-project protected backups.
 
-Fórmulas combinam duas propriedades numéricas por seus identificadores. Rollups leem os registros relacionados de uma base de origem e calculam soma ou contagem. Os valores derivados refletem a coleção atual. A edição de configuração de campos e visualizações verifica a versão anterior para detectar alterações concorrentes.
+## Optional Linux replica
 
-O modo individual usa service worker no build de produção para guardar a aplicação, os metadados da última consulta e anexos abertos. O texto continua em IndexedDB e sincroniza via Yjs após a reconexão. No modo autenticado o servidor verifica a sessão HTTP e também a sessão que abre cada WebSocket. A autorização de leitura chega ao Hocuspocus antes da sincronização. O processo mantém as sessões em memória, e o cadastro de identidades fica separado do backup do conteúdo.
+A separate headless process can eventually reuse the Session, Authority, wire, blobs and Hyperswarm modules. It should have its own editor device and be admitted with a disposable invite while the owner is online. The proposed Linux service starts with a locked volume, an OS or service credential for an encrypted private key, explicit project selection and standard structured logs. Health should report last local save, last acknowledged revision, lease expiry, attachments pending and disk space. Backup export should reuse the same content-only format and read its passphrase from a protected credential. A rotated or replaced headless device must be re-admitted. Container networking must allow the necessary Hyperswarm UDP traffic. An editor replica can relay an unexpired signed roster but cannot renew it after the owner goes offline.
 
-A importação ZIP resolve a estrutura de diretórios e converte Markdown em documentos Yjs no navegador. O servidor grava todas as páginas e arquivos referenciados em uma única transação. Um erro durante a conversão ou gravação cancela a importação.
+No Linux runner, secret-provider adapter, container image or deployment was added. The desktop uses direct peers and has no VPS dependency.

@@ -1,0 +1,35 @@
+name: Windows desktop
+on:
+  push:
+    branches: [main, feature/secure-p2p-desktop]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist
+      - run: npm run test:packaged -- --install
+      - run: npm run checksums
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NotionButBetter-Windows-x64
+          compression-level: 0
+          if-no-files-found: error
+          path: |
+            dist/NotionButBetter-Setup-*.exe
+            dist/NotionButBetter-Portable-*.exe
+            dist/SHA256SUMS.txt
+            dist/win-unpacked/

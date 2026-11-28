@@ -1,33 +1,26 @@
 # NotionButBetter
 
-NotionButBetter é um workspace local em português para escrever em blocos, organizar páginas e acompanhar projetos. A primeira execução cria um conjunto inicial de páginas editáveis.
+**Aplicativo desktop P2P para Windows x64.** [Baixe o instalador ou o executável portátil no GitHub](https://github.com/Cecato/NotionButBetter/releases/tag/v2.0.0-beta.2). Os dois incluem as dependências necessárias para executar o aplicativo.
 
-## Executar
+Depois de instalar, abra um projeto e use **Equipe e sincronização** para gerar um convite por dispositivo. Todos devem usar a mesma versão do protocolo. As [instruções de instalação](INSTALLATION.md) incluem os passos de convite.
 
-Com Node.js 24.14 ou superior, execute na raiz:
+NotionButBetter is a local-first collaborative desktop workspace built with Electron, React, Yjs and Hyperswarm. It includes nested pages and folders, a plain-text block editor, templates, task boards, live presence, attachments, local customization, databases, rich block types, page history, comments and Markdown, HTML, JSON or Notion ZIP exchange.
 
-```sh
-npm ci
-npm run build
-npm start
-```
+The secure Windows beta uses persistent device identities, expiring invitations, encrypted project files and password-protected backups. A team can work offline and resume collaboration when authorized peers reconnect.
 
-Abra http://127.0.0.1:4173. Após a instalação e o build, o servidor funciona sem internet. Para desenvolvimento, use `npm run dev` e abra http://127.0.0.1:5173.
+- [Install on Windows and invite a teammate](INSTALLATION.md)
+- [Migrate, back up and recover projects](BACKUP_AND_RECOVERY.md)
+- [Review what syncs](SYNC_MATRIX.md)
+- [Architecture](ARCHITECTURE.md) and [protocol](P2P_PROTOCOL.md)
+- [Security](SECURITY.md) and [baseline audit](SECURITY_AUDIT.md)
+- [Development status](DEVELOPMENT_STATUS.md) and [test report](TEST_REPORT.md)
 
-Use Ctrl+K para buscar, digite / no editor para adicionar blocos e abra o menu ••• para importar Markdown, exportar ou recuperar uma versão. Em Configurações é possível baixar um backup com os anexos.
+## Develop
 
-## Verificação
+Use Node.js 24. Run `npm ci`, then `npm start` to build the UI and launch Electron. Use `npm test` to run the automated suite. On Windows, `npm run dist` builds the installer, portable binary and unpacked application. `npm run checksums` generates the artifact manifest. `npm run test:packaged` tests the unpacked and portable targets.
 
-`npm test` executa a suíte de armazenamento. Após o build, `npm run test:e2e` inicia um servidor isolado com dados temporários e testa a interface. Em sistemas sem o Edge no caminho padrão do Windows, instale o navegador de teste com `npx playwright install chromium`.
+The Windows beta is unsigned and has no production qualification. See the development status for tested scenarios and limits.
 
-Consulte [arquitetura](ARCHITECTURE.md), [paridade](FEATURE_PARITY.md), [validação](DEVELOPMENT_STATUS.md), [roadmap](ROADMAP.md), [operação](DEPLOYMENT.md) e [referências e licenças](RESEARCH.md).
+## License
 
-## Trabalhar com documentos e bases
-
-No editor, use `/sumario`, `/latex`, `/colunas` ou `/callout`. Alt+↑ e Alt+↓ movem o bloco. Digite @ para inserir uma referência a outra página. O painel de discussão no cabeçalho reúne referências recebidas e comentários. Em um banco de dados, o botão + das visualizações cria outra maneira de consultar os mesmos registros. Nas propriedades, uma fórmula combina dois campos numéricos, e um rollup agrega registros relacionados de uma base selecionada.
-
-Para trazer um acervo do Notion, exporte em Markdown, abra a página de destino e escolha **Importar e exportar** no menu •••. Selecione o ZIP. As páginas Markdown aparecem como subpáginas e os anexos referenciados passam a residir no banco local.
-
-No modo individual, deixe a primeira abertura do build de produção terminar com o servidor ativo. Páginas visitadas podem ser reabertas e editadas durante uma desconexão. O servidor guarda a cópia do workspace que sobrevive à limpeza dos dados do navegador. Alterações feitas offline chegam ao servidor após a reconexão.
-
-Para três pessoas, configure o cadastro de chaves e o domínio conforme [DEPLOYMENT.md](DEPLOYMENT.md). O modo individual funciona sem cadastro.
+MIT
