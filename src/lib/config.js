@@ -23,6 +23,7 @@ export const DEFAULT_CONFIG = {
   editorFontSize: 16, // px, block text
   showPeopleSection: true,
   confirmDelete: true,
+  reopenLastProject: true, // on launch, reopen the project you were in (zero clicks)
   defaultTemplate: 'default', // 'default' | 'gamedev' | 'blank'
   defaultBoardView: 'kanban', // 'kanban' | 'list'
   // Overrides theme colors. Keys: bg bg2 bg3 hover hover2 line text dim sel danger
@@ -45,6 +46,7 @@ export const CONFIG_FIELDS = [
   { section: 'sec.layout', key: 'showPeopleSection', label: 'cfg.showPeopleSection', type: 'bool' },
   { section: 'sec.editor', key: 'editorFontSize', label: 'cfg.editorFontSize', type: 'range', min: 12, max: 24, step: 1, unit: 'px' },
   { section: 'sec.behavior', key: 'confirmDelete', label: 'cfg.confirmDelete', type: 'bool' },
+  { section: 'sec.behavior', key: 'reopenLastProject', label: 'cfg.reopenLastProject', type: 'bool' },
   { section: 'sec.behavior', key: 'defaultTemplate', label: 'cfg.defaultTemplate', type: 'select', options: [['default', 'tpl.default'], ['gamedev', 'tpl.gamedev'], ['blank', 'tpl.blank']] },
   { section: 'sec.behavior', key: 'defaultBoardView', label: 'cfg.defaultBoardView', type: 'select', options: [['kanban', 'opt.kanban'], ['list', 'opt.list']] }
 ]

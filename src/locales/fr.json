@@ -145,6 +145,7 @@
   "cfg.showPeopleSection": "Afficher la section « Personnes » dans la barre latérale",
   "cfg.editorFontSize": "Taille de police de l'éditeur",
   "cfg.confirmDelete": "Confirmer avant de supprimer",
+  "cfg.reopenLastProject": "Rouvrir le dernier projet au démarrage",
   "cfg.defaultTemplate": "Modèle par défaut des nouveaux projets",
   "cfg.defaultBoardView": "Vue par défaut du tableau de tâches",
   "opt.auto": "Automatique (système)",

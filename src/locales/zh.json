@@ -145,6 +145,7 @@
   "cfg.showPeopleSection": "在侧边栏显示“成员”区域",
   "cfg.editorFontSize": "编辑器字体大小",
   "cfg.confirmDelete": "删除前确认",
+  "cfg.reopenLastProject": "启动时重新打开上次的项目",
   "cfg.defaultTemplate": "新项目的默认模板",
   "cfg.defaultBoardView": "任务看板的默认视图",
   "opt.auto": "自动（跟随系统）",

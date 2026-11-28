@@ -145,6 +145,7 @@
   "cfg.showPeopleSection": "Mostra la sezione \"Persone\" nella barra laterale",
   "cfg.editorFontSize": "Dimensione del carattere dell'editor",
   "cfg.confirmDelete": "Conferma prima di eliminare",
+  "cfg.reopenLastProject": "Riapri l'ultimo progetto all'avvio",
   "cfg.defaultTemplate": "Modello predefinito per i nuovi progetti",
   "cfg.defaultBoardView": "Vista predefinita della bacheca attività",
   "opt.auto": "Automatica (sistema)",

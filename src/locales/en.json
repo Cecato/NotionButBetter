@@ -145,6 +145,7 @@
   "cfg.showPeopleSection": "Show the \"People\" section in the sidebar",
   "cfg.editorFontSize": "Editor font size",
   "cfg.confirmDelete": "Confirm before deleting",
+  "cfg.reopenLastProject": "Reopen the last project on launch",
   "cfg.defaultTemplate": "Default template for new projects",
   "cfg.defaultBoardView": "Default task board view",
   "opt.auto": "Automatic (system)",

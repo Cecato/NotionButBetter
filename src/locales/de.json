@@ -145,6 +145,7 @@
   "cfg.showPeopleSection": "Bereich „Personen“ in der Seitenleiste anzeigen",
   "cfg.editorFontSize": "Schriftgröße im Editor",
   "cfg.confirmDelete": "Vor dem Löschen bestätigen",
+  "cfg.reopenLastProject": "Letztes Projekt beim Start öffnen",
   "cfg.defaultTemplate": "Standardvorlage für neue Projekte",
   "cfg.defaultBoardView": "Standardansicht des Aufgabenboards",
   "opt.auto": "Automatisch (System)",
