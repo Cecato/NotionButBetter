@@ -13,8 +13,8 @@ import { LANGUAGES } from './i18n'
 
 export const DEFAULT_CONFIG = {
   language: 'auto', // 'auto' (system language) | 'en' | 'pt' | 'es' | 'fr' | 'de' | 'it' | 'zh' | 'ja'
-  theme: 'dark', // 'dark' | 'light' | 'system'
-  accentColor: '#4a9eff',
+  theme: 'light', // 'dark' | 'light' | 'system'
+  accentColor: '#366d91',
   fontSize: 14, // px, general interface
   fontFamily: '', // empty = Segoe UI. e.g. "Inter, sans-serif"
   density: 'comfortable', // 'comfortable' | 'compact'

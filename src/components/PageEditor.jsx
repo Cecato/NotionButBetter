@@ -1,25 +1,34 @@
-// Block page editor (text, headings, list, to-do, quote, code) with collaborative editing.
-// Data: ws.blocks(pageId) = Y.Array of Y.Map { id, type, checked, text: Y.Text }
+// Block page editor (text, headings, list, to-do, quote, code, callout, divider, TOC, equation, columns, page link, file) with collaborative editing.
+// Data: ws.blocks(pageId) = Y.Array of Y.Map { id, type, checked, text: Y.Text, [text2: Y.Text (columns)], [ref: page/file id] }
 import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import katex from 'katex'
+import 'katex/dist/katex.min.css'
+import { GripVertical, FileText } from 'lucide-react'
 import { LOCAL } from '../lib/workspace'
 import { useForce, useT, useUI } from '../hooks'
 import YTextarea from './YTextarea'
+import { PagePicker } from './Dialogs'
+import * as Y from 'yjs'
 
 // [type, i18n label key]
 export const BLOCK_TYPES = [
   ['text', 'block.text'], ['h1', 'block.h1'], ['h2', 'block.h2'], ['h3', 'block.h3'],
-  ['bullet', 'block.bullet'], ['todo', 'block.todo'], ['quote', 'block.quote'], ['code', 'block.code']
+  ['bullet', 'block.bullet'], ['todo', 'block.todo'], ['quote', 'block.quote'], ['code', 'block.code'],
+  ['callout', 'block.callout'], ['divider', 'block.divider'], ['toc', 'block.toc'], ['equation', 'block.equation'],
+  ['columns', 'block.columns'], ['pagelink', 'block.pagelink'], ['file', 'block.file']
 ]
+// blocks without a plain text area
+const NO_TEXT = ['divider', 'toc', 'pagelink', 'file']
 // markdown shortcuts: a prefix typed at the start of a "text" block turns it into that type
-const MD = [['### ', 'h3'], ['## ', 'h2'], ['# ', 'h1'], ['- ', 'bullet'], ['* ', 'bullet'], ['[] ', 'todo'], ['> ', 'quote'], ['```', 'code']]
+const MD = [['### ', 'h3'], ['## ', 'h2'], ['# ', 'h1'], ['- ', 'bullet'], ['* ', 'bullet'], ['[] ', 'todo'], ['> ', 'quote'], ['```', 'code'], ['---', 'divider'], ['$$', 'equation']]
 
-export default function PageEditor ({ ws, pageId }) {
+export default function PageEditor ({ ws, pageId, select, locked }) {
   const arr = useMemo(() => ws.blocks(pageId), [ws, pageId])
   const force = useForce()
   const refs = useRef(new Map()) // blockId -> textarea
   const pending = useRef(null) // focus to apply after the next render
   useEffect(() => { arr.observe(force); return () => arr.unobserve(force) }, [arr])
-  useEffect(() => { if (!arr.length) ws.addBlock(pageId, 0) }, [arr, arr.length])
+  useEffect(() => { if (!arr.length && !locked) ws.addBlock(pageId, 0) }, [arr, arr.length])
   useLayoutEffect(() => {
     const p = pending.current; if (!p) return
     const ta = refs.current.get(p.id); if (!ta) return
@@ -27,32 +36,32 @@ export default function PageEditor ({ ws, pageId }) {
   })
 
   const api = {
-    ws, arr, pageId, refs,
+    ws, arr, pageId, refs, select, locked,
     idx: m => arr.toArray().indexOf(m),
-    focusBlock (i, where) {
+    focusBlock (i, where, dir = 0) {
       const m = arr.get(i); if (!m) return
+      if (dir && NO_TEXT.includes(m.get('type'))) return api.focusBlock(i + dir, where, dir)
       const id = m.get('id'); const ta = refs.current.get(id)
       if (ta) { const t = m.get('text').toString(); if (ta.value !== t) { ta.value = t; ta.dispatchEvent(new Event('autosize')) } placeCaret(ta, where) } else pending.current = { id, where }
     },
     move (m, d) {
       const i = api.idx(m); const j = i + d
       if (j < 0 || j >= arr.length) return
-      const text = m.get('text').toString(); const type = m.get('type'); const ck = m.get('checked')
+      const data = ws.blockData(m)
       ws.doc.transact(() => { arr.delete(i, 1) }, LOCAL)
-      const nm = ws.addBlock(pageId, j, type, text)
-      if (ck) ws.doc.transact(() => nm.set('checked', true), LOCAL)
+      const nm = ws.addBlockData(pageId, j, data)
       pending.current = { id: nm.get('id'), where: 'end' }
     }
   }
   const items = arr.toArray()
   return (
-    <div>
+    <div className={locked ? 'locked' : ''}>
       <div className="blocks">{items.map(m => <Block key={m.get('id')} m={m} api={api} />)}</div>
-      <div className="pad" onClick={() => {
+      {!locked && <div className="pad" onClick={() => {
         const its = arr.toArray(); const last = its[its.length - 1]
         if (last && last.get('type') === 'text' && !last.get('text').length) api.focusBlock(its.length - 1, 'end')
         else { ws.addBlock(pageId, its.length, 'text', ''); api.focusBlock(its.length, 'end') }
-      }} />
+      }} />}
     </div>
   )
 }
@@ -63,24 +72,65 @@ function placeCaret (ta, where) {
   ta.setSelectionRange(p, p)
 }
 
+function Equation ({ ytext }) {
+  const el = useRef(); const force = useForce()
+  useEffect(() => { ytext.observe(force); return () => ytext.unobserve(force) }, [ytext])
+  const src = ytext.toString()
+  useLayoutEffect(() => { if (el.current) katex.render(src || '\\,', el.current, { throwOnError: false, displayMode: true, trust: false }) }, [src])
+  return <div className="eqOut" ref={el} />
+}
+
+function Toc ({ api }) {
+  const t = useT(); const force = useForce()
+  useEffect(() => { api.arr.observeDeep(force); return () => api.arr.unobserveDeep(force) }, [])
+  const heads = api.arr.toArray().filter(m => ['h1', 'h2', 'h3'].includes(m.get('type')))
+  return (
+    <div className="outline">
+      {heads.map(m => (
+        <button key={m.get('id')} style={{ paddingLeft: (Number(m.get('type')[1]) - 1) * 14 }}
+          onClick={() => { const e = document.querySelector(`[data-bid="${m.get('id')}"]`); if (e) e.scrollIntoView({ behavior: 'smooth', block: 'center' }) }}>{m.get('text').toString() || t('common.untitled')}</button>
+      ))}
+      {!heads.length && <span className="dim">{t('block.tocEmpty')}</span>}
+    </div>
+  )
+}
+
 function Block ({ m, api }) {
-  const { ws, arr, pageId } = api
+  const { ws, arr, pageId, locked } = api
   const t = useT()
   const ui = useUI()
   const force = useForce()
   useEffect(() => { m.observe(force); return () => m.unobserve(force) }, [m])
   const id = m.get('id'); const type = m.get('type'); const checked = !!m.get('checked'); const ytext = m.get('text')
-  const setType = t => ws.doc.transact(() => { m.set('type', t) }, LOCAL)
-  const ph = { text: t('block.phText'), h1: t('block.phH1'), h2: t('block.phH2'), h3: t('block.phH3') }[type] || ''
+  const pickPage = () => ui.openModal(close => <PagePicker ws={ws} title={t('block.pickPage')} close={close} exclude={pageId} onPick={target => target && ws.doc.transact(() => m.set('ref', target), LOCAL)} />)
+  const pickFile = () => {
+    const inp = document.createElement('input'); inp.type = 'file'
+    inp.onchange = async () => {
+      const f = inp.files[0]; if (!f) return
+      if (f.size > 8 * 1024 * 1024) { ui.toast(t('block.fileTooBig')); return }
+      const fid = ws.addFile(f.name, f.type, new Uint8Array(await f.arrayBuffer()))
+      ws.doc.transact(() => m.set('ref', fid), LOCAL)
+    }
+    inp.click()
+  }
+  const setType = nt => {
+    ws.doc.transact(() => {
+      m.set('type', nt)
+      if (nt === 'columns' && !m.get('text2')) m.set('text2', new Y.Text())
+    }, LOCAL)
+    if (nt === 'pagelink') pickPage(); else if (nt === 'file') pickFile()
+  }
+  const ph = { text: t('block.phText'), h1: t('block.phH1'), h2: t('block.phH2'), h3: t('block.phH3'), equation: 'E = mc^2', callout: t('block.phCallout') }[type] || ''
 
   const onInput = e => {
     const ta = e.currentTarget; const v = ta.value
     if (type !== 'text') return
     if (v === '/') {
       const r = ta.getBoundingClientRect()
-      ui.showMenu(r.left, r.bottom + 4, BLOCK_TYPES.map(([tt, l]) => ({ label: t(l), run: () => { ws.doc.transact(() => { ytext.delete(0, ytext.length) }, LOCAL); ta.value = ''; setType(tt); ta.focus() } })))
+      ui.showMenu(r.left, r.bottom + 4, BLOCK_TYPES.map(([tt, l]) => ({ label: t(l), run: () => { ws.doc.transact(() => { ytext.delete(0, ytext.length) }, LOCAL); ta.value = ''; setType(tt); if (!NO_TEXT.includes(tt)) ta.focus() } })))
       return
     }
+    if (v === '@') { ws.doc.transact(() => { ytext.delete(0, ytext.length) }, LOCAL); ta.value = ''; setType('pagelink'); return }
     for (const [pre, nt] of MD) {
       if (v.startsWith(pre) && ta.selectionStart === pre.length) {
         ws.doc.transact(() => { ytext.delete(0, pre.length) }, LOCAL)
@@ -92,10 +142,11 @@ function Block ({ m, api }) {
 
   const onKeyDown = ev => {
     const ta = ev.currentTarget; const i = api.idx(m)
-    if (ev.key === 'Enter' && !ev.shiftKey && type !== 'code' && !ev.nativeEvent.isComposing) {
+    if (ev.altKey && (ev.key === 'ArrowUp' || ev.key === 'ArrowDown')) { ev.preventDefault(); api.move(m, ev.key === 'ArrowUp' ? -1 : 1); return }
+    if (ev.key === 'Enter' && !ev.shiftKey && type !== 'code' && type !== 'equation' && !ev.nativeEvent.isComposing) {
       ev.preventDefault()
       const v = ta.value; const pos = ta.selectionStart
-      if ((type === 'bullet' || type === 'todo' || type === 'quote') && v === '') { setType('text'); return }
+      if (['bullet', 'todo', 'quote', 'callout'].includes(type) && v === '') { setType('text'); return }
       const tail = v.slice(ta.selectionEnd)
       ws.doc.transact(() => { ytext.delete(pos, ytext.length - pos) }, LOCAL)
       ta.value = v.slice(0, pos); ta.dispatchEvent(new Event('autosize'))
@@ -103,13 +154,15 @@ function Block ({ m, api }) {
       api.focusBlock(i + 1, 0)
     } else if (ev.key === 'Backspace' && ta.selectionStart === 0 && ta.selectionEnd === 0) {
       if (type !== 'text') { ev.preventDefault(); setType('text') } else if (i > 0) {
+        const prev = arr.get(i - 1)
+        if (NO_TEXT.includes(prev.get('type'))) { ev.preventDefault(); ws.removeBlock(pageId, i - 1); return }
         ev.preventDefault()
-        const pt = arr.get(i - 1).get('text'); const plen = pt.length
+        const pt = prev.get('text'); const plen = pt.length
         ws.doc.transact(() => { if (ytext.length) pt.insert(plen, ytext.toString()); arr.delete(i, 1) }, LOCAL)
         api.focusBlock(i - 1, plen)
       }
-    } else if (ev.key === 'ArrowUp' && ta.selectionStart === 0 && i > 0 && !ev.shiftKey) { ev.preventDefault(); api.focusBlock(i - 1, 'end') }
-    else if (ev.key === 'ArrowDown' && ta.selectionEnd === ta.value.length && i < arr.length - 1 && !ev.shiftKey) { ev.preventDefault(); api.focusBlock(i + 1, 0) }
+    } else if (ev.key === 'ArrowUp' && ta.selectionStart === 0 && i > 0 && !ev.shiftKey) { ev.preventDefault(); api.focusBlock(i - 1, 'end', -1) }
+    else if (ev.key === 'ArrowDown' && ta.selectionEnd === ta.value.length && i < arr.length - 1 && !ev.shiftKey) { ev.preventDefault(); api.focusBlock(i + 1, 0, 1) }
     else if (ev.key === 'Tab' && type === 'code') {
       ev.preventDefault(); const p = ta.selectionStart
       ws.doc.transact(() => { ytext.insert(p, '  ') }, LOCAL); ta.value = ytext.toString(); ta.setSelectionRange(p + 2, p + 2); ta.dispatchEvent(new Event('autosize'))
@@ -126,13 +179,36 @@ function Block ({ m, api }) {
     ])
   }
 
+  const ro = !!locked
+  const ref = r => { if (r) api.refs.current.set(id, r); else api.refs.current.delete(id) }
+  const area = (yt, extra) => <YTextarea ytext={yt} placeholder={ph} onInput={onInput} onKeyDown={onKeyDown} readOnly={ro} innerRef={extra || ref} />
+  const target = type === 'pagelink' && m.get('ref') ? ws.nodeData(m.get('ref')) : null
+  const fm = type === 'file' && m.get('ref') ? ws.files.get(m.get('ref')) : null
+
   return (
-    <div className="block" data-type={type} data-checked={checked}>
-      <button className="handle" title={t('block.options')} onClick={handleMenu}>⋮⋮</button>
-      <span className="mark" style={{ display: type === 'bullet' ? '' : 'none' }}>•</span>
-      {type === 'todo' && <input type="checkbox" checked={checked} onChange={e => ws.doc.transact(() => m.set('checked', e.target.checked), LOCAL)} />}
-      <YTextarea ytext={ytext} placeholder={ph} onInput={onInput} onKeyDown={onKeyDown}
-        innerRef={r => { if (r) api.refs.current.set(id, r); else api.refs.current.delete(id) }} />
+    <div className="block" data-type={type} data-checked={checked} data-bid={id}>
+      {!ro && <button className="handle" title={t('block.options')} onClick={handleMenu}><GripVertical size={16} /></button>}
+      {type === 'bullet' && <span className="mark">•</span>}
+      {type === 'callout' && <span className="mark">💡</span>}
+      {type === 'todo' && <input type="checkbox" disabled={ro} checked={checked} onChange={e => ws.doc.transact(() => m.set('checked', e.target.checked), LOCAL)} />}
+      {type === 'divider' && <hr />}
+      {type === 'toc' && <Toc api={api} />}
+      {type === 'pagelink' && (target
+        ? <button className="plink" onClick={() => api.select && api.select(target.id)}><span>{target.icon}</span>{target.title || t('common.untitled')}</button>
+        : <button className="plink missing" onClick={() => !ro && pickPage()}>{m.get('ref') ? t('block.linkGone') : t('block.pickPage')}</button>)}
+      {type === 'file' && (fm
+        ? (String(fm.get('mime')).startsWith('image/')
+          ? <img className="fileImg" src={ws.fileUrl(m.get('ref'))} alt={fm.get('name')} />
+          : <a className="plink" href={ws.fileUrl(m.get('ref'))} download={fm.get('name')}><FileText size={15} />{fm.get('name')}</a>)
+        : <button className="plink missing" onClick={() => !ro && pickFile()}>{t('block.pickFile')}</button>)}
+      {type === 'equation' && <div className="eqWrap">{area(ytext)}<Equation ytext={ytext} /></div>}
+      {type === 'columns' && (
+        <div className="cols">
+          {area(ytext)}
+          {m.get('text2') && <YTextarea ytext={m.get('text2')} placeholder={ph} readOnly={ro} />}
+        </div>
+      )}
+      {!NO_TEXT.includes(type) && type !== 'equation' && type !== 'columns' && area(ytext)}
     </div>
   )
 }

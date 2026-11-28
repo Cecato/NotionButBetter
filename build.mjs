@@ -11,7 +11,7 @@ const options = {
   target: 'chrome140',
   outfile: 'renderer/app.bundle.js',
   external: ['electron'],
-  loader: { '.js': 'jsx' },
+  loader: { '.js': 'jsx', '.woff2': 'dataurl', '.woff': 'dataurl', '.ttf': 'dataurl' },
   jsx: 'automatic',
   define: { 'process.env.NODE_ENV': '"production"' },
   sourcemap: 'linked',

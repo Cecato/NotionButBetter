@@ -1,5 +1,6 @@
 // Tree of folders/pages with icons, expand/collapse, menus and drag-and-drop.
 import React, { useRef, useState } from 'react'
+import { ChevronDown, ChevronRight, Plus, MoreHorizontal } from 'lucide-react'
 import { useT } from '../hooks'
 
 export default function Tree ({ ws, online, current, select, expanded, setExp, newMenu, nodeMenu, pickIcon }) {
@@ -10,7 +11,7 @@ export default function Tree ({ ws, online, current, select, expanded, setExp, n
   // top quarter = before, bottom quarter = after, middle = inside (boards cannot contain items)
   const zoneOf = (e, n) => {
     const r = e.currentTarget.getBoundingClientRect(); const y = (e.clientY - r.top) / r.height
-    if (n.type === 'board') return y < 0.5 ? 'before' : 'after'
+    if (n.type === 'board' || n.type === 'database') return y < 0.5 ? 'before' : 'after'
     return y < 0.25 ? 'before' : y > 0.75 ? 'after' : 'inside'
   }
   const end = () => { dragId.current = null; setHint(null) }
@@ -18,7 +19,8 @@ export default function Tree ({ ws, online, current, select, expanded, setExp, n
   const rows = []
   const walk = (parent, depth) => {
     for (const n of ws.children(parent)) {
-      const kids = n.type === 'board' ? [] : ws.children(n.id)
+      const leaf = n.type === 'board' || n.type === 'database'
+      const kids = leaf ? [] : ws.children(n.id)
       const open = expanded.has(n.id)
       const here = online.filter(u => u.page === n.id)
       rows.push(
@@ -43,13 +45,13 @@ export default function Tree ({ ws, online, current, select, expanded, setExp, n
             ws.moveNode(d, n.id, z)
             if (z === 'inside') setExp(s => s.add(n.id))
           }}>
-          <span className="chev" onClick={e => { e.stopPropagation(); setExp(s => (s.has(n.id) ? s.delete(n.id) : s.add(n.id))) }}>{kids.length ? (open ? '▼' : '▶') : ''}</span>
+          <span className="chev" onClick={e => { e.stopPropagation(); setExp(s => (s.has(n.id) ? s.delete(n.id) : s.add(n.id))) }}>{kids.length ? (open ? <ChevronDown size={12} /> : <ChevronRight size={12} />) : ''}</span>
           <span className="ico" onClick={e => { e.stopPropagation(); pickIcon(e.clientX, e.clientY, n.id) }}>{n.icon}</span>
           <span className="tt">{n.title || t('common.untitled')}</span>
           <span className="dots">{here.map(u => <span key={u.id} className="dot" style={{ background: u.color }} title={u.name} />)}</span>
           <span className="acts">
-            {n.type !== 'board' && <button title={t('tree.newInside')} onClick={e => { e.stopPropagation(); newMenu(e.clientX, e.clientY, n.id) }}>+</button>}
-            <button title={t('tree.options')} onClick={e => { e.stopPropagation(); nodeMenu(e.clientX, e.clientY, n) }}>⋯</button>
+            {!leaf && <button title={t('tree.newInside')} onClick={e => { e.stopPropagation(); newMenu(e.clientX, e.clientY, n.id) }}><Plus size={14} /></button>}
+            <button title={t('tree.options')} onClick={e => { e.stopPropagation(); nodeMenu(e.clientX, e.clientY, n) }}><MoreHorizontal size={14} /></button>
           </span>
         </div>
       )

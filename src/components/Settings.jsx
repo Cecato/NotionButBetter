@@ -7,7 +7,7 @@ import { useConfig, useForce, useT, useUI } from '../hooks'
 import ProjectFile from './ProjectFile'
 
 const SECTION_ICONS = { 'sec.language': '🌐', 'sec.appearance': '🎨', 'sec.layout': '📐', 'sec.editor': '✏️', 'sec.behavior': '🧭' }
-const ACCENTS = ['#4a9eff', '#7c6cff', '#e5584f', '#f2994a', '#4caf7d', '#e255a1', '#14b8a6', '#8b8b8b']
+const ACCENTS = ['#366d91', '#4a9eff', '#7c6cff', '#e5584f', '#f2994a', '#4caf7d', '#e255a1', '#14b8a6', '#8b8b8b']
 
 function Row ({ label, children }) {
   return <div className="srow"><div className="lbl">{label}</div><div className="ctl">{children}</div></div>

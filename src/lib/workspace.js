@@ -45,6 +45,8 @@ class Workspace extends EventEmitter {
     this.tasks = this.doc.getMap('tasks')
     this.members = this.doc.getMap('members')
     this.meta = this.doc.getMap('meta')
+    this.comments = this.doc.getMap('comments') // id -> Y.Map {page, author, authorId, body, at, resolved}
+    this.files = this.doc.getMap('files') // id -> Y.Map {name, mime, data: Uint8Array} (covers, attachments)
     this.peers = new Set()
     this.awareness = new awarenessProtocol.Awareness(this.doc)
     this.awareness.setLocalState({ user: { id: profile.id, name: profile.name, color: profile.color }, page: null })
@@ -241,7 +243,11 @@ class Workspace extends EventEmitter {
   // ---------- tree ----------
   nodeData (id) {
     const m = this.nodes.get(id); if (!m) return null
-    return { id, type: m.get('type'), parent: m.get('parent') || null, title: m.get('title') || '', icon: m.get('icon') || '📄', order: m.get('order') || 0, trashed: !!m.get('trashed') }
+    return {
+      id, type: m.get('type'), parent: m.get('parent') || null, title: m.get('title') || '', icon: m.get('icon') || '📄', order: m.get('order') || 0, trashed: !!m.get('trashed'),
+      cover: m.get('cover') || '', description: m.get('description') || '', favorite: !!m.get('favorite'), wide: !!m.get('wide'), locked: !!m.get('locked'),
+      template: !!m.get('template'), quick: m.get('quick') || [], created: m.get('created') || 0, updated: m.get('updated') || 0
+    }
   }
   allNodes () { const a = []; this.nodes.forEach((m, id) => a.push(this.nodeData(id))); return a }
   children (parent) {
@@ -256,18 +262,26 @@ class Workspace extends EventEmitter {
     const id = uid()
     const sib = this.children(parent)
     const order = sib.length ? sib[sib.length - 1].order + 1000 : 1000
-    const defIcon = { folder: '📁', page: '📄', board: '✅' }[type]
+    const defIcon = { folder: '📁', page: '📄', board: '✅', database: '🗃️' }[type]
     this.doc.transact(() => {
       const m = new Y.Map()
       this.nodes.set(id, m)
       m.set('type', type); m.set('parent', parent || null)
-      m.set('title', title ?? t({ folder: 'node.defFolder', page: 'node.defPage', board: 'node.defBoard' }[type]))
+      m.set('title', title ?? t({ folder: 'node.defFolder', page: 'node.defPage', board: 'node.defBoard', database: 'node.defDatabase' }[type]))
+      m.set('created', Date.now())
       m.set('icon', icon || defIcon); m.set('order', order)
       if (type === 'page') this.addBlock(id, 0, 'text', '')
+      if (type === 'database') {
+        m.set('fields', [
+          { id: uid(), name: t('db.defStatus'), type: 'status', options: [t('db.todo'), t('db.doing'), t('db.done')] },
+          { id: uid(), name: t('db.defDate'), type: 'date' }
+        ])
+        m.set('views', [{ id: uid(), name: t('db.layout.table'), type: 'table' }])
+      }
     }, LOCAL)
     return id
   }
-  setNode (id, k, v) { const m = this.nodes.get(id); if (m) this.doc.transact(() => m.set(k, v), LOCAL) }
+  setNode (id, k, v) { const m = this.nodes.get(id); if (m) this.doc.transact(() => { m.set(k, v); if (k !== 'trashed' || !v) m.set('updated', Date.now()) }, LOCAL) }
   trashNode (id) { this.setNode(id, 'trashed', true) }
   isDescendant (id, ancestor) {
     let n = this.nodeData(id); let g = 0
@@ -311,6 +325,124 @@ class Workspace extends EventEmitter {
     return m
   }
   removeBlock (pageId, index) { this.doc.transact(() => this.blocks(pageId).delete(index, 1), LOCAL) }
+
+  // ---------- databases (records are page nodes whose parent is the database) ----------
+  records (dbId) { return this.children(dbId) }
+  recordValues (id) {
+    const m = this.nodes.get(id); if (!m) return null
+    let v = m.get('values')
+    if (!v) { v = new Y.Map(); this.doc.transact(() => m.set('values', v), LOCAL); v = m.get('values') }
+    return v
+  }
+  getValue (id, fieldId) { const m = this.nodes.get(id); const v = m && m.get('values'); return (v && v.get(fieldId)) || '' }
+  setValue (id, fieldId, val) { const v = this.recordValues(id); if (v) this.doc.transact(() => { v.set(fieldId, val); this.nodes.get(id).set('updated', Date.now()) }, LOCAL) }
+  dbFields (dbId) { const m = this.nodes.get(dbId); return (m && m.get('fields')) || [] }
+  dbViews (dbId) { const m = this.nodes.get(dbId); return (m && m.get('views')) || [] }
+  addRecord (dbId, title) { return this.addNode({ type: 'page', parent: dbId, title: title || t('node.defPage') }) }
+
+  // ---------- comments / backlinks ----------
+  pageComments (pageId) {
+    const a = []; this.comments.forEach((m, id) => { if (m.get('page') === pageId) a.push({ id, author: m.get('author'), authorId: m.get('authorId'), body: m.get('body'), at: m.get('at'), resolved: !!m.get('resolved') }) })
+    return a.sort((x, y) => x.at - y.at)
+  }
+  addComment (pageId, body) {
+    const id = uid()
+    this.doc.transact(() => {
+      const m = new Y.Map(); this.comments.set(id, m)
+      m.set('page', pageId); m.set('author', this.profile.name); m.set('authorId', this.profile.id); m.set('body', body); m.set('at', Date.now()); m.set('resolved', false)
+    }, LOCAL)
+  }
+  resolveComment (id, v) { const m = this.comments.get(id); if (m) this.doc.transact(() => m.set('resolved', v), LOCAL) }
+  // pages that contain a link block pointing at pageId
+  backlinks (pageId) {
+    const out = []
+    for (const n of this.allNodes()) {
+      if (n.trashed || n.id === pageId || !this.isVisible(n.id)) continue
+      if (!this.doc.share.has('b:' + n.id)) continue
+      if (this.blocks(n.id).toArray().some(m => m.get('type') === 'pagelink' && m.get('ref') === pageId)) out.push(n)
+    }
+    return out
+  }
+
+  // ---------- files (covers, attachments) stored inside the document ----------
+  addFile (name, mime, data) {
+    const id = uid()
+    this.doc.transact(() => { const m = new Y.Map(); this.files.set(id, m); m.set('name', name); m.set('mime', mime); m.set('data', data) }, LOCAL)
+    return id
+  }
+  fileUrl (id) {
+    const m = this.files.get(id); if (!m) return ''
+    this._urls = this._urls || new Map()
+    if (!this._urls.has(id)) this._urls.set(id, URL.createObjectURL(new Blob([m.get('data')], { type: m.get('mime') || 'application/octet-stream' })))
+    return this._urls.get(id)
+  }
+
+  // ---------- version history (periodic snapshots of a page's blocks) ----------
+  blockData (m) {
+    return { type: m.get('type'), text: m.get('text').toString(), checked: !!m.get('checked'), ref: m.get('ref') || '', text2: m.get('text2') ? m.get('text2').toString() : '' }
+  }
+  pageBlocks (pageId) { return this.blocks(pageId).toArray().map(m => this.blockData(m)) }
+  history (pageId) { return this.doc.getArray('h:' + pageId) }
+  snapshot (pageId, force) {
+    const h = this.history(pageId)
+    const json = JSON.stringify(this.pageBlocks(pageId))
+    const last = h.length ? h.get(h.length - 1) : null
+    if (last && last.json === json) return
+    if (last && !force && Date.now() - last.at < 5 * 60 * 1000) return
+    this.doc.transact(() => { h.push([{ at: Date.now(), author: this.profile.name, json }]); if (h.length > 40) h.delete(0, h.length - 40) }, LOCAL)
+  }
+  addBlockData (pageId, index, d) {
+    const m = this.addBlock(pageId, index, d.type || 'text', d.text || '')
+    this.doc.transact(() => {
+      if (d.checked) m.set('checked', true)
+      if (d.ref) m.set('ref', d.ref)
+      if (d.type === 'columns') { const y = new Y.Text(); m.set('text2', y); if (d.text2) y.insert(0, d.text2) }
+    }, LOCAL)
+    return m
+  }
+  // restores a snapshot as a NEW page (never overwrites the current content)
+  restoreSnapshot (pageId, entry) {
+    const src = this.nodeData(pageId)
+    const id = this.addNode({ type: 'page', parent: src.parent, title: src.title + ' ' + t('hist.copySuffix'), icon: src.icon })
+    this.blocks(id).delete(0, this.blocks(id).length)
+    JSON.parse(entry.json).forEach((d, i) => this.addBlockData(id, i, d))
+    return id
+  }
+
+  // ---------- duplicate (page or whole subtree) ----------
+  duplicateNode (id, parent, suffix) {
+    const src = this.nodes.get(id); if (!src) return null
+    const nid = uid()
+    this.doc.transact(() => {
+      const m = new Y.Map(); this.nodes.set(nid, m)
+      src.forEach((v, k) => { if (k !== 'values' && k !== 'trashed') m.set(k, v) })
+      const par = parent === undefined ? (src.get('parent') || null) : parent
+      m.set('parent', par); m.set('title', (src.get('title') || '') + (suffix ? ' ' + suffix : ''))
+      m.set('template', false); m.set('favorite', false); m.set('created', Date.now())
+      if (parent === undefined) { const sib = this.children(par); m.set('order', (sib.length ? sib[sib.length - 1].order : 0) + 1000) }
+      const vals = src.get('values')
+      if (vals) { const nv = new Y.Map(); m.set('values', nv); vals.forEach((v, k) => nv.set(k, v)) }
+      if (this.doc.share.has('b:' + id)) this.pageBlocks(id).forEach((d, i) => this.addBlockData(nid, i, d))
+    }, LOCAL)
+    for (const c of this.children(id)) this.duplicateNode(c.id, nid)
+    if (src.get('type') === 'board') {
+      this.boardTasks(id).forEach(tk => { const x = this.tasks.get(tk.id); const tid = this.addTask(nid, tk.status, tk.title); ['priority', 'assignee', 'due'].forEach(k => this.setTask(tid, k, x.get(k))) })
+    }
+    return nid
+  }
+  restoreNode (id) {
+    this.setNode(id, 'trashed', false)
+    const n = this.nodeData(id)
+    if (n.parent && !this.isVisible(n.parent)) this.setNode(id, 'parent', null)
+  }
+  trashed () { return this.allNodes().filter(n => n.trashed) }
+  // swap order with the previous/next sibling
+  shiftNode (id, delta) {
+    const n = this.nodeData(id); const sib = this.children(n.parent)
+    const i = sib.findIndex(x => x.id === id); const o = sib[i + delta]
+    if (!o) return
+    this.doc.transact(() => { this.nodes.get(id).set('order', o.order); this.nodes.get(o.id).set('order', n.order) }, LOCAL)
+  }
 
   // ---------- tasks ----------
   boardTasks (boardId) {

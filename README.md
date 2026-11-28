@@ -10,7 +10,12 @@ Built with Electron, React, [Yjs](https://github.com/yjs/yjs) (CRDT) and [Hypers
 - **Settings tab + `config.json`**: dark/light/system theme, accent color, font sizes, density, layout widths, custom color tokens and custom CSS. Everything lives in one JSON file that **reloads live** when saved, so you can edit it by hand or ask an AI (the app has a *Copy prompt for AI* button).
 - **Project templates**: start from *Default*, *Game dev* (Game Design / Art / Code / Audio folders, GDD page…) or *Blank*.
 - **Tree of folders and pages** with emoji icons and names. Nest anything, drag and drop to reorganize, right-click for options.
-- **Block-based pages**: text, headings (H1–H3), bullet lists, to-dos, quotes and code blocks. Markdown shortcuts (`# `, `- `, `[] `, `> `, ` ``` `) and a `/` menu to change block type.
+- **Block-based pages**: text, headings (H1–H3), bullet lists, to-dos, quotes, code, callouts, dividers, an auto table of contents, LaTeX equations (KaTeX), two columns, images/files, and links to other pages (type `@`). Markdown shortcuts (`# `, `- `, `[] `, `> `, ` ``` `, `---`, `$$`), a `/` menu to change block type, and `Alt+↑/↓` to move a block.
+- **Databases**: pages-as-records with table, board, gallery, list, calendar and timeline views; properties (text, number, select, multi-select, status, date, checkbox, URL, email, file, relation, created/edited, ID), formulas, rollups, filter, sort, grouping and hidden properties.
+- **Page tools**: cover (built-in gradients or your own image), icon, description, favorites, quick-access cards, full-width and lock-text modes, duplicate (whole subtree), move, reorder, templates, trash with restore, version history (restored as a new page), backlinks and per-page comments (resolvable).
+- **Search and shortcuts**: `Ctrl+K` searches titles and text (type `>` for commands), `Ctrl+\` toggles the sidebar, resizable sidebar.
+- **Import / export**: export a page as Markdown, HTML or JSON; import Markdown, JSON or a Notion "Markdown & CSV" ZIP (hierarchy, links and images preserved).
+- **Atlas-style look**: calm paper-white / charcoal palette, breadcrumbs, line icons; light, dark or system theme.
 - **Task manager**: kanban board (To do / In progress / Review / Done) with drag and drop, plus a list view. Tasks have priority, assignee, due date and a collaboratively edited description. Filter by person.
 - **Real-time collaboration** between any number of people, with presence (who is online and which page they are on).
 - **Local-first, one file per project**: everything (folders, pages, tasks) lives in a single `.nbb` file in a `projects/` folder next to the executable (nothing to configure; falls back to `Documents/NotionButBetter/` if that folder is read-only), saved automatically. Back it up by copying it. You can work offline; changes merge automatically when peers reconnect (no conflicts thanks to CRDTs).
@@ -56,7 +61,7 @@ The app is produced in `dist/win-unpacked/NotionButBetter.exe`. Share the **whol
 
 - Changes only sync while at least two people are online at the same time (there is no central server holding data). Offline people catch up when they return.
 - Text is plain (no inline bold/italic yet).
-- Deleting moves items to an internal trash; there is no restore UI yet.
+- Notion CSV databases and comments are not converted on import; embeds (iframes) are intentionally unsupported because the app never loads remote content.
 - Anyone with the invite code can access the project. Share it only with people you trust.
 
 ## Testing two instances on one machine
