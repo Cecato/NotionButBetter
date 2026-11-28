@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react'
 import Team from './Team'
 import {
-  ArrowDown, ArrowLeft, ArrowUp, Bookmark, ChevronsUpDown, Copy, Download, Expand, FilePlus, FolderInput, History, House, ImagePlus, LayoutTemplate,
+  AlertCircle, ArrowDown, ArrowLeft, ArrowUp, BookOpen, Bookmark, ChevronsUpDown, Copy, Download, Expand, FilePlus, FolderInput, History, House, ImagePlus, LayoutTemplate,
   Lock, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Search, Settings2, Share2, SquarePen, Star, Trash2, Unlock
 } from 'lucide-react'
 import { A } from '../lib/appdata'
@@ -73,6 +73,7 @@ export default function Shell ({ ws, onLeave }) {
   ]} />)
   const openTemplates = () => dlg(close => <TemplatesDialog ws={ws} close={close} select={select} onNew={() => createNode('page', null)} />)
   const openTrash = () => dlg(close => <TrashDialog ws={ws} close={close} />)
+  const openTeam = () => dlg(close => <Team ws={ws} close={close} />)
 
   // global shortcuts
   useEffect(() => {
@@ -144,13 +145,13 @@ export default function Shell ({ ws, onLeave }) {
     <div className="ws" style={sideW ? { '--sidebar-w': sideW + 'px' } : undefined}>
       {sideOpen && <>
         <div className="mobileShade" onClick={() => setSideOpen(false)} />
-        <Sidebar {...ctx} onLeave={onLeave} onSettings={() => setView('settings')} settingsOpen={view === 'settings'} onSearch={openSearch}
+        <Sidebar {...ctx} onTeam={openTeam} onLeave={onLeave} onSettings={() => setView('settings')} settingsOpen={view === 'settings'} onSearch={openSearch}
           onTemplates={openTemplates} onTrash={openTrash} collapse={() => setSideOpen(false)} onResize={resize}
           onHome={() => { const f = ws.children(null)[0]; if (f) select(f.id) }} onNewPage={() => createNode('page', null)} />
       </>}
       <div className="mainwrap">
         <Topbar ws={ws} node={view === 'node' ? node : null} select={select} sideOpen={sideOpen} openSide={() => setSideOpen(true)}
-          onInvite={() => dlg(close => <Team ws={ws} close={close} />)} onMenu={pageMenu} onSearch={openSearch}
+          onInvite={openTeam} onMenu={pageMenu} onSearch={openSearch}
           onDiscuss={() => node && dlg(close => <DiscussionDialog ws={ws} id={node.id} close={close} select={select} />)} />
         <div className="main">
           {view === 'settings'
@@ -171,7 +172,7 @@ function Person ({ u, label, on }) {
   )
 }
 
-function Sidebar ({ ws, onLeave, onSettings, settingsOpen, onSearch, onTemplates, onTrash, collapse, onResize, onHome, onNewPage, createNode, newMenu, ...tree }) {
+function Sidebar ({ ws, onTeam, onLeave, onSettings, settingsOpen, onSearch, onTemplates, onTrash, collapse, onResize, onHome, onNewPage, createNode, newMenu, ...tree }) {
   const t = useT()
   const { config } = useConfig()
   const profile = A.settings.profile
@@ -182,11 +183,12 @@ function Sidebar ({ ws, onLeave, onSettings, settingsOpen, onSearch, onTemplates
   known.sort((x, y) => (onlineIds.has(y.id) - onlineIds.has(x.id)) || x.name.localeCompare(y.name))
   const favorites = ws.allNodes().filter(n => n.favorite && !n.trashed && ws.isVisible(n.id))
   const n = ws.status.connections
+  const warning = ws.saveError || ws.status.error
   return (
     <aside className="side">
       <div className="brand">
         <button onClick={onSettings} title={t('btn.settings')}>
-          <span className="logo">📚</span><b className="nm">{ws.name}</b><ChevronsUpDown size={13} />
+          <span className="logo"><BookOpen size={18} /></span><b className="nm">{ws.name}</b><ChevronsUpDown size={13} />
         </button>
         <button className="tool" title={t('side.collapse')} onClick={collapse}><PanelLeftClose size={17} /></button>
       </div>
@@ -196,14 +198,6 @@ function Sidebar ({ ws, onLeave, onSettings, settingsOpen, onSearch, onTemplates
           <button onClick={onHome}><House />{t('side.home')}</button>
           <button onClick={onNewPage}><SquarePen />{t('side.newPage')}</button>
         </nav>
-        {config.showPeopleSection && <section>
-          <h4>{t('sec.people')}</h4>
-          <div className="people">
-            <Person u={profile} label={t('people.you')} on />
-            {known.map(u => { const o = online.find(x => x.id === u.id); const pg = o && o.page && ws.nodeData(o.page); return <Person key={u.id} u={u} on={!!o} label={pg ? '· ' + pg.title : ''} /> })}
-            {!known.length && <div className="dim small" style={{ padding: '2px 8px' }}>{t('people.alone')}</div>}
-          </div>
-        </section>}
         {favorites.length > 0 && <section>
           <h4>{t('side.favorites')}</h4>
           {favorites.map(f => (
@@ -216,6 +210,13 @@ function Sidebar ({ ws, onLeave, onSettings, settingsOpen, onSearch, onTemplates
           <h4>{t('sec.pages')}<button className="tool" title={t('tree.newInside')} onClick={e => newMenu(e.clientX, e.clientY, null)}><Plus size={14} /></button></h4>
           <Tree ws={ws} online={online} createNode={createNode} newMenu={newMenu} {...tree} />
         </section>
+        {config.showPeopleSection && <section>
+          <h4>{t('sec.people')}</h4>
+          <div className="people">
+            <Person u={profile} label={t('people.you')} on />
+            {known.map(u => { const o = online.find(x => x.id === u.id); const pg = o && o.page && ws.nodeData(o.page); return <Person key={u.id} u={u} on={!!o} label={pg ? '· ' + pg.title : ''} /> })}
+          </div>
+        </section>}
         <div className="sideUtilities">
           <nav>
             <button onClick={onTemplates}><LayoutTemplate />{t('side.templates')}</button>
@@ -225,10 +226,10 @@ function Sidebar ({ ws, onLeave, onSettings, settingsOpen, onSearch, onTemplates
         </div>
       </div>
       <div className="sideFoot">
-        <div>
-          <strong>{t('secure.state.' + ws.status.state)}</strong>
-          <small><i className={n ? 'on' : ''} /> {ws.saveError || ws.status.error || (n ? t('status.tipOn') : t('side.local'))}</small>
-        </div>
+        <button className="sideStatus tool" onClick={onTeam} aria-invalid={Boolean(warning)} title={warning || t('secure.team')}>
+          {warning ? <AlertCircle size={15} /> : <i className={n ? 'on' : ''} />}
+          <span>{warning ? t('secure.error') : t('secure.state.' + ws.status.state)}</span>
+        </button>
         <button className="tool" title={t('btn.projects')} onClick={onLeave}><ArrowLeft size={17} /></button>
       </div>
       <div className="resize" onPointerDown={onResize} />
@@ -252,6 +253,7 @@ function Topbar ({ ws, node, select, sideOpen, openSide, onInvite, onMenu, onSea
         {node && <span><span className="sep">›</span><span className="currentCrumb">{node.icon} {node.title || t('common.untitled')}</span></span>}
       </div>
       <div className="topActions">
+        {(ws.saveError || ws.status.error) && <button className="tool sync-warning" title={ws.saveError || ws.status.error} aria-label={t('secure.error')} onClick={onInvite}><AlertCircle size={16} /></button>}
         <div className="presence">{online.map(u => <Avatar key={u.id} user={u} />)}</div>
         {node && <button className="tool" title={t('disc.title')} onClick={onDiscuss}><Bookmark size={16} />{nc > 0 && <span className="badge">{nc}</span>}</button>}
         <button className="share" onClick={onInvite}><Share2 size={14} />{t('secure.team')}</button>

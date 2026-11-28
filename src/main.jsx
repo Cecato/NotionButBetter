@@ -1,6 +1,8 @@
 import React from 'react'
 import { createRoot } from 'react-dom/client'
+import './tokens.css'
 import './styles.css'
+import './surfaces.css'
 import { initAppData } from './lib/appdata'
 import { loadConfig } from './lib/config'
 import App from './App'

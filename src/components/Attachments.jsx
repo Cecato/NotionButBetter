@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { Paperclip } from 'lucide-react'
 import { useT, useUI, useWsEvent } from '../hooks'
 
 export default function Attachments ({ ws, pageId }) {
@@ -13,12 +14,13 @@ export default function Attachments ({ ws, pageId }) {
     const { type, data } = await window.nbb.previewAttachment(project, id)
     ui.openModal(close => <AttachmentPreview close={close} type={type} data={data} />)
   })
-  return <section className="card" aria-label={t('secure.attachments')}>
+  const files = [...ws.attachments].filter(([, item]) => item.page === pageId)
+  return <details className="attachments">
+    <summary><Paperclip size={14} /> {t('secure.attachments')}{files.length ? ' (' + files.length + ')' : ''}</summary>
     <div className="srow">
-      <h3>{t('secure.attachments')}</h3>
       <button className="btn small" onClick={() => actions(() => window.nbb.attach(project, pageId))}>{t('secure.attach')}</button>
     </div>
-    {[...ws.attachments].filter(([, item]) => item.page === pageId).map(([id, item]) => {
+    {files.map(([id, item]) => {
       const available = ws.status.available?.includes(item.hash)
       const transfer = ws.status.transfers.find(download => download.hash === item.hash)
       return <div className="srow" key={id}>
@@ -31,7 +33,7 @@ export default function Attachments ({ ws, pageId }) {
             : <span className="dim small">{t('secure.waitingBlob')}</span>}
       </div>
     })}
-  </section>
+  </details>
 }
 
 function AttachmentPreview ({ type, data, close }) {

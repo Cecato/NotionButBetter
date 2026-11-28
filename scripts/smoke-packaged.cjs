@@ -143,18 +143,19 @@ async function main () {
   const testProject = 'Packaged smoke workspace'
   const edited = 'packaged durable edit'
   await smoke(exe('win-unpacked', 'NotionButBetter.exe'), home, async chrome => {
-    const create = function (name) {
+    const create = function () {
       window.testAssign = (input, value) => {
         const prototype = input.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
         Object.getOwnPropertyDescriptor(prototype, 'value').set.call(input, value)
         input.dispatchEvent(new Event('input', { bubbles: true }))
       }
-      const [profile, project] = document.querySelectorAll('.home input[maxlength="160"]')
+      const profile = document.querySelector('.home .home-profile input')
       window.testAssign(profile, 'Package test')
-      window.testAssign(project, name)
-      project.closest('.card').querySelector('button.primary').click()
+      document.querySelector('[data-ui=create-project]').click()
     }
-    await chrome.evaluate('(' + create.toString() + ')(' + JSON.stringify(testProject) + ')')
+    await chrome.evaluate('(' + create.toString() + ')()')
+    await until(() => chrome.evaluate("Boolean(document.querySelector('[data-ui=project-name]'))"), 'project form')
+    await chrome.evaluate("window.testAssign(document.querySelector('[data-ui=project-name]'), " + JSON.stringify(testProject) + "); document.querySelector('[data-ui=confirm-create]').click()")
     await until(() => chrome.evaluate("Boolean(document.querySelector('.ws .blocks textarea'))"), 'workspace created through UI')
     await chrome.evaluate("window.testAssign(document.querySelector('.blocks textarea'), " + JSON.stringify(edited) + ')')
     await until(async () => (await chrome.evaluate("document.querySelector('.blocks textarea')?.value")) === edited, 'project text edited')
@@ -191,8 +192,14 @@ async function main () {
   fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 })
   console.log('Packaged smoke completed')
 }
-let settled = false
-process.on('beforeExit', () => {
-  if (!settled) { console.error('Packaged smoke stopped before all steps completed'); process.exitCode = 1 }
-})
-main().catch(error => { console.error(error); process.exitCode = 1 }).finally(() => { settled = true })
+module.exports = { smoke, until }
+
+if (require.main === module) run()
+
+function run () {
+  let settled = false
+  process.on('beforeExit', () => {
+    if (!settled) { console.error('Packaged smoke stopped before all steps completed'); process.exitCode = 1 }
+  })
+  main().catch(error => { console.error(error); process.exitCode = 1 }).finally(() => { settled = true })
+}

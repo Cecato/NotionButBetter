@@ -99,15 +99,16 @@ export function UIProvider ({ children }) {
   // render: (close) => JSX
   api.openModal = render => {
     const id = ++idRef.current
-    setModals(m => [...m, { id, render }])
+    const trigger = document.activeElement
+    setModals(m => [...m, { id, render, trigger }])
     return () => setModals(m => m.filter(x => x.id !== id))
   }
   return (
     <UICtx.Provider value={api}>
       {children}
       {menu && <Menu {...menu} onClose={() => setMenu(null)} />}
-      {modals.map(m => <Modal key={m.id} onClose={() => setModals(ms => ms.filter(x => x.id !== m.id))}>{close => m.render(close)}</Modal>)}
-      <div id="toast" className={toastMsg ? 'show' : ''}>{toastMsg}</div>
+      {modals.map((m, index) => <Modal key={m.id} trigger={m.trigger} active={index === modals.length - 1} onClose={() => setModals(ms => ms.filter(x => x.id !== m.id))}>{close => m.render(close)}</Modal>)}
+      <div id="toast" role="status" className={toastMsg ? 'show' : ''}>{toastMsg}</div>
     </UICtx.Provider>
   )
 }
